@@ -5,6 +5,12 @@ const nameEl = document.getElementById('gbName');
 const msgEl = document.getElementById('gbMsg');
 const list = document.getElementById('gbList');
 const count = document.getElementById('gbCount');
+const total = document.getElementById('gbTotal');
+const pad = (n) => String(n).padStart(2, '0');
+const fmtDate = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
 const save = (items) => localStorage.setItem(KEY, JSON.stringify(items));
@@ -12,6 +18,7 @@ const save = (items) => localStorage.setItem(KEY, JSON.stringify(items));
 function render() {
   const items = load();
   list.innerHTML = '';
+  if (total) total.textContent = `${items.length}개의 기록`;
   if (!items.length) {
     const li = document.createElement('li');
     li.className = 'gb-empty';
@@ -28,9 +35,12 @@ function render() {
     const name = document.createElement('span');
     name.className = 'gb-name';
     name.textContent = it.name;
-    const date = document.createElement('span');
+    const date = document.createElement('time');
     date.className = 'gb-date';
-    date.textContent = new Date(it.time).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
+    if (!isNaN(new Date(it.time))) {
+      date.dateTime = new Date(it.time).toISOString();
+      date.textContent = fmtDate(it.time);
+    }
     const del = document.createElement('button');
     del.className = 'gb-del';
     del.type = 'button';

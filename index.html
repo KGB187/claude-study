@@ -3,114 +3,232 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>내 작품 포트폴리오</title>
+<title>My Portfolio — 브라우저 게임 &amp; three.js 3D 작품집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <!-- 공통 메뉴 -->
 <header class="nav">
-  <div class="wrap">
-    <a class="logo" href="#about">My <span>Portfolio</span></a>
-    <nav>
-      <ul>
-        <li><a href="#about">소개</a></li>
-        <li><a href="#works">작품</a></li>
-        <li><a href="#guestbook">방명록</a></li>
-      </ul>
+  <div class="wrap nav-inner">
+    <a class="logo" href="#about">My Portfolio</a>
+    <nav aria-label="주 메뉴">
+      <a href="#about">소개</a>
+      <a href="#works">작품</a>
+      <a href="#guestbook">방명록</a>
     </nav>
   </div>
 </header>
 
-<!-- 내 소개 -->
-<section class="hero" id="about">
-  <div class="wrap">
-    <div class="avatar" aria-hidden="true">🧑‍💻</div>
-    <div>
-      <h1>안녕하세요!<br>Claude Code로 웹 작품을 만들고 있습니다.</h1>
-      <!-- ✏️ 아래 문장을 내 소개로 바꿔 보세요 -->
-      <p>HTML 한 파일로 브라우저 게임부터 three.js 3D 공간까지 직접 만들어 보고 있어요.
-         아이디어를 말로 설명하고, 결과를 보며 다듬는 과정을 즐깁니다.</p>
-      <div class="tags">
-        <span>HTML · CSS</span><span>JavaScript</span><span>Canvas 게임</span><span>three.js 3D</span><span>Claude Code</span>
+<main class="wrap page">
+
+  <!-- 내 소개 -->
+  <section class="hero" id="about" aria-label="소개">
+    <div class="hero-text">
+      <div class="who">
+        <img class="avatar" src="assets/design/avatar.png" alt="네온 스타일 개발자 아바타" width="64" height="64">
+        <div class="who-text">
+          <span class="kicker">HTML5 · THREE.JS HOBBYIST</span>
+          <span class="who-sub">브라우저 게임 &amp; 3D 공간 실험실</span>
+        </div>
       </div>
+
+      <div class="hero-copy">
+        <h1>안녕하세요! Claude Code로 웹 작품을 만들고 있습니다.</h1>
+        <!-- ✏️ 아래 문장을 내 소개로 바꿔 보세요 -->
+        <p class="lead">HTML 한 파일로 브라우저 게임부터 three.js 3D 공간까지 직접 만들어 보고 있어요.</p>
+      </div>
+
+      <div class="tags" aria-label="사용 기술 태그">
+        <span class="tag">HTML · CSS</span>
+        <span class="tag">JavaScript</span>
+        <span class="tag tag-secondary">Canvas 게임</span>
+        <span class="tag tag-primary">three.js 3D</span>
+        <span class="tag">Claude Code</span>
+      </div>
+
+      <div><a class="cta" href="#works">작품 보러 가기 <span aria-hidden="true">↓</span></a></div>
     </div>
-  </div>
-</section>
 
-<!-- 작품 카드 -->
-<section id="works">
-  <div class="wrap">
-    <h2 class="section-title">작품</h2>
-    <p class="section-sub">카드를 누르면 새 탭에서 작품이 열립니다.</p>
-
-    <div class="cards">
-      <article class="card">
-        <div class="preview">
-          <iframe src="my-arcade/game.html" title="Star Defender 미리보기" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
-          <span class="badge">🎮 2D 게임</span>
+    <a class="stage" href="3d_실습/3d_시연장.html" target="_blank" rel="noopener">
+      <div class="thumb">
+        <img src="assets/design/image_1.png" alt="어두운 공연장 무대 위 로드스터와 곡면 램프가 보이는 로드스터 공개 시연장 장면" width="1280" height="800">
+      </div>
+      <div class="stage-meta">
+        <div class="stage-title">
+          <span class="chip chip-tertiary">3D 연출</span>
+          <span class="stage-name">로드스터 공개 시연장</span>
         </div>
-        <div class="card-body">
-          <h3>Star Defender</h3>
-          <p>쏟아지는 적을 피하고 격추하는 우주 슈팅 아케이드 게임. Canvas로 직접 그렸어요.</p>
-          <div class="how"><b>조작</b> ← → 이동 · SPACE 발사</div>
-          <a class="open" href="my-arcade/game.html" target="_blank" rel="noopener">플레이하기 →</a>
+        <span class="stage-label">FEATURED STAGE</span>
+      </div>
+    </a>
+  </section>
+
+  <!-- 작품 카드 -->
+  <section id="works" class="section" aria-label="작품">
+    <div class="section-head">
+      <h2>작품</h2>
+      <span class="section-meta">대표 작품 3 · 아카이브 5</span>
+    </div>
+
+    <div class="featured">
+      <article class="card card-lg accent-tertiary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_1.png" alt="로드스터 공개 시연장 무대 장면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-info">
+            <div><span class="chip chip-tertiary">3D 연출</span></div>
+            <h3>로드스터 공개 시연장</h3>
+            <p>어두운 공연장 무대 위에서 로드스터가 곡면 램프를 타고 하늘로 날아오르는 시연을 관객석에서 지켜보는 three.js 쇼케이스. 조명·사운드·환호까지 연출했어요.</p>
+          </div>
+        </div>
+        <div class="card-foot">
+          <p class="how">조작: ▶ 시연 시작 · 관객석 시점 선택 · 클릭하면 소리 재생</p>
+          <a class="btn" href="3d_실습/3d_시연장.html" target="_blank" rel="noopener">플레이하기 →</a>
         </div>
       </article>
 
-      <article class="card">
-        <div class="preview">
-          <iframe src="3d_실습/3d_시연장.html" title="로드스터 공개 시연장 미리보기" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
-          <span class="badge">🚗 3D 장면</span>
+      <article class="card card-lg accent-secondary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_2.png" alt="Star Defender 우주 슈팅 게임 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-info">
+            <div><span class="chip chip-secondary">2D 게임</span></div>
+            <h3>Star Defender</h3>
+            <p>쏟아지는 적을 피하고 격추하는 우주 슈팅 아케이드 게임. Canvas로 직접 그렸어요.</p>
+          </div>
         </div>
-        <div class="card-body">
-          <h3>로드스터 공개 시연장</h3>
-          <p>무대 위에 오른 로드스터의 공개 시연을 three.js로 연출한 3D 쇼케이스. 조명과 사운드까지 담았어요.</p>
-          <div class="how"><b>팁</b> 화면을 한 번 클릭하면 소리가 재생돼요</div>
-          <a class="open" href="3d_실습/3d_시연장.html" target="_blank" rel="noopener">구경하기 →</a>
+        <div class="card-foot">
+          <p class="how">조작: ← → 이동 · SPACE 발사</p>
+          <a class="btn" href="my-arcade/game.html" target="_blank" rel="noopener">플레이하기 →</a>
         </div>
       </article>
 
-      <article class="card">
-        <div class="preview">
-          <iframe src="3d_실습2/penthouse.html" title="펜트하우스 거실 미리보기" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
-          <span class="badge">🏙️ 3D 공간</span>
+      <article class="card card-lg accent-primary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_3.png" alt="야근 탈출 잠긴 사무실 방탈출 게임 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-info">
+            <div><span class="chip chip-secondary">2D 게임</span></div>
+            <h3>야근 탈출 : 잠긴 사무실</h3>
+            <p>잠긴 사무실에서 단서를 모아 PC 비밀번호·금고·출입문 키패드를 풀고 탈출하는 방탈출 게임. Lv.1 입문부터 Lv.5 극악까지.</p>
+          </div>
         </div>
-        <div class="card-body">
-          <h3>펜트하우스 거실</h3>
-          <p>가구와 조명으로 채운 펜트하우스 거실을 자유롭게 둘러볼 수 있는 3D 인테리어 공간.</p>
-          <div class="how"><b>조작</b> 드래그 둘러보기 · 우클릭 이동 · 휠 확대</div>
-          <a class="open" href="3d_실습2/penthouse.html" target="_blank" rel="noopener">둘러보기 →</a>
+        <div class="card-foot">
+          <p class="how">조작: 방향키/WASD 이동 · E/Space 조사 · ESC 닫기</p>
+          <a class="btn" href="my-arcade/office_escape_hybrid.html" target="_blank" rel="noopener">플레이하기 →</a>
         </div>
       </article>
     </div>
-  </div>
-</section>
 
-<!-- 방명록 -->
-<section id="guestbook">
-  <div class="wrap">
-    <h2 class="section-title">방명록</h2>
-    <p class="section-sub">작품을 보고 느낀 점을 자유롭게 남겨 주세요.</p>
+    <div class="archive">
+      <article class="card card-sm span-2 accent-primary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_4.png" alt="로드스터 드라이브 주행 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-row">
+            <h3>로드스터 드라이브</h3>
+            <span class="chip chip-primary">3D 게임</span>
+          </div>
+          <p>2인승 로드스터를 몰고 도로를 달려요. 다운포스 팬, 부스트, 점프 비행까지.</p>
+        </div>
+        <div class="card-foot">
+          <p class="how">조작: WASD 운전 · Space 점프 · E 부스트 · C 카메라</p>
+          <a class="btn" href="3d_실습/3d.html" target="_blank" rel="noopener">플레이하기 →</a>
+        </div>
+      </article>
+
+      <article class="card card-sm span-2 accent-primary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_5.png" alt="쿼터뷰로 내려다본 아늑한 방, 미니 RPG 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-row">
+            <h3>미니 RPG · 방 구경</h3>
+            <span class="chip chip-primary">3D 게임</span>
+          </div>
+          <p>쿼터뷰로 내려다보는 아늑한 방에서 캐릭터를 움직여 소품을 살펴보는 미니 RPG.</p>
+        </div>
+        <div class="card-foot">
+          <p class="how">조작: WASD/방향키 이동 · E/Space 살펴보기</p>
+          <a class="btn" href="3d_실습2/world.html" target="_blank" rel="noopener">플레이하기 →</a>
+        </div>
+      </article>
+
+      <article class="card card-sm span-2 accent-primary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_6.png" alt="복층 펜트하우스 거실 3D 공간 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-row">
+            <h3>펜트하우스 거실</h3>
+            <span class="chip chip-neutral">3D 공간</span>
+          </div>
+          <p>가구와 조명으로 채운 복층 펜트하우스 거실을 자유롭게 둘러보는 3D 인테리어 공간.</p>
+        </div>
+        <div class="card-foot">
+          <p class="how">조작: 드래그 둘러보기 · 우클릭 이동 · 휠 확대</p>
+          <a class="btn" href="3d_실습2/penthouse.html" target="_blank" rel="noopener">플레이하기 →</a>
+        </div>
+      </article>
+
+      <article class="card card-sm span-3 accent-primary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_7.png" alt="집 전체를 3D로 만든 우리 집 3D 구경 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-row">
+            <h3>우리 집 3D 구경</h3>
+            <span class="chip chip-neutral">3D 공간</span>
+          </div>
+          <p>집 전체를 3D로 만들고, 방 버튼이나 바닥을 눌러 원하는 방으로 이동하며 구경해요.</p>
+        </div>
+        <div class="card-foot">
+          <p class="how">조작: 드래그 회전 · 휠 확대 · 바닥 클릭 이동</p>
+          <a class="btn" href="3d_실습2/home-3d.html" target="_blank" rel="noopener">플레이하기 →</a>
+        </div>
+      </article>
+
+      <article class="card card-sm span-3 accent-secondary">
+        <div class="card-top">
+          <div class="thumb"><img src="assets/design/image_8.png" alt="펼쳐지는 크리스마스 카드 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="card-row">
+            <h3>크리스마스 카드</h3>
+            <span class="chip chip-secondary">인터랙티브 카드</span>
+          </div>
+          <p>펼쳐지는 크리스마스 카드. 받는 사람·메시지·보내는 사람을 눌러 직접 고쳐 쓸 수 있어요.</p>
+        </div>
+        <div class="card-foot">
+          <p class="how">조작: 카드 열기 · 글자 클릭해서 수정</p>
+          <a class="btn" href="3d_실습2/크리스마스카드/클마.html" target="_blank" rel="noopener">플레이하기 →</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 방명록 -->
+  <section id="guestbook" class="section" aria-label="방명록">
+    <div class="section-head">
+      <h2>방명록</h2>
+      <span class="section-meta" id="gbTotal">0개의 기록</span>
+    </div>
 
     <div class="guestbook">
       <form class="gb-form" id="gbForm">
-        <label>닉네임
-          <input id="gbName" maxlength="20" placeholder="예: 우주비행사" required>
-        </label>
-        <label>소감
-          <textarea id="gbMsg" rows="4" maxlength="300" placeholder="가장 마음에 든 작품은?" required></textarea>
-        </label>
-        <div class="count"><span id="gbCount">0</span> / 300</div>
-        <button type="submit">남기기</button>
+        <div class="field">
+          <label for="gbName">닉네임</label>
+          <input id="gbName" maxlength="20" placeholder="닉네임 (최대 20자)" required>
+        </div>
+        <div class="field">
+          <div class="field-row">
+            <label for="gbMsg">소감</label>
+            <span class="count"><span id="gbCount">0</span> / 300</span>
+          </div>
+          <textarea id="gbMsg" rows="4" maxlength="300" placeholder="작품을 플레이해 본 소감이나 한마디를 남겨주세요." required></textarea>
+        </div>
+        <button type="submit" class="submit">남기기</button>
       </form>
 
-      <ul class="gb-list" id="gbList"></ul>
+      <ul class="gb-list" id="gbList" aria-live="polite"></ul>
     </div>
-  </div>
-</section>
+  </section>
 
-<footer>
+</main>
+
+<footer class="footer">
   <div class="wrap">© 2026 My Portfolio · Made with Claude Code</div>
 </footer>
 
