@@ -4,10 +4,31 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Portfolio — 브라우저 게임 &amp; three.js 3D 작품집</title>
+<meta name="site-build" content="__BUILD__">
+<script>
+/* 최신 버전 확인: 브라우저가 예전에 저장해 둔 페이지를 보여 주고 있으면 새 버전으로 한 번 다시 불러온다.
+   __BUILD__ 자리는 GitHub Actions 배포 때 커밋 ID로 자동으로 바뀐다(로컬에서 열 때는 검사하지 않음). */
+(function () {
+  var build = document.querySelector('meta[name="site-build"]').content;
+  if (build.indexOf('__') === 0 || location.protocol === 'file:') return;
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (v) {
+      if (!v || !v.build || v.build === build) return;
+      var key = 'site-reloaded-for-' + v.build;
+      if (sessionStorage.getItem(key)) return; /* 무한 새로고침 방지 */
+      sessionStorage.setItem(key, '1');
+      var url = new URL(location.href);
+      url.searchParams.set('v', v.build);
+      location.replace(url.toString());
+    })
+    .catch(function () {});
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223">
+<link rel="stylesheet" href="style.css?v=__BUILD__">
 </head>
 <body>
 
@@ -29,7 +50,7 @@
   <section class="hero" id="about" aria-label="소개">
     <div class="hero-text">
       <div class="who">
-        <img class="avatar" src="assets/design/avatar.png" alt="네온 스타일 개발자 아바타" width="64" height="64">
+        <img class="avatar" src="assets/design/avatar.png?v=__BUILD__" alt="네온 스타일 개발자 아바타" width="64" height="64">
         <div class="who-text">
           <span class="kicker">HTML5 · THREE.JS HOBBYIST</span>
           <span class="who-sub">브라우저 게임 &amp; 3D 공간 실험실</span>
@@ -55,7 +76,7 @@
 
     <a class="stage" href="3d_실습/3d_시연장.html" target="_blank" rel="noopener">
       <div class="thumb">
-        <img src="assets/thumbs/roadster-stage.png" alt="어두운 공연장 무대 위 로드스터와 곡면 램프가 보이는 로드스터 공개 시연장 장면" width="1280" height="800">
+        <img src="assets/thumbs/roadster-stage.png?v=__BUILD__" alt="어두운 공연장 무대 위 로드스터와 곡면 램프가 보이는 로드스터 공개 시연장 장면" width="1280" height="800">
       </div>
       <div class="stage-meta">
         <div class="stage-title">
@@ -77,7 +98,7 @@
     <div class="featured">
       <article class="card card-lg accent-tertiary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/roadster-stage.png" alt="로드스터 공개 시연장 무대 장면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/roadster-stage.png?v=__BUILD__" alt="로드스터 공개 시연장 무대 장면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-info">
             <div><span class="chip chip-tertiary">3D 연출</span></div>
             <h3>로드스터 공개 시연장</h3>
@@ -92,7 +113,7 @@
 
       <article class="card card-lg accent-secondary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/star-defender.png" alt="Star Defender 우주 슈팅 게임 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/star-defender.png?v=__BUILD__" alt="Star Defender 우주 슈팅 게임 화면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-info">
             <div><span class="chip chip-secondary">2D 게임</span></div>
             <h3>Star Defender</h3>
@@ -107,7 +128,7 @@
 
       <article class="card card-lg accent-primary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/office-escape.png" alt="야근 탈출 잠긴 사무실 방탈출 게임 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/office-escape.png?v=__BUILD__" alt="야근 탈출 잠긴 사무실 방탈출 게임 화면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-info">
             <div><span class="chip chip-secondary">2D 게임</span></div>
             <h3>야근 탈출 : 잠긴 사무실</h3>
@@ -124,7 +145,7 @@
     <div class="archive">
       <article class="card card-sm span-2 accent-primary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/roadster-drive.png" alt="로드스터 드라이브 주행 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/roadster-drive.png?v=__BUILD__" alt="로드스터 드라이브 주행 화면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-row">
             <h3>로드스터 드라이브</h3>
             <span class="chip chip-primary">3D 게임</span>
@@ -139,7 +160,7 @@
 
       <article class="card card-sm span-2 accent-primary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/mini-rpg.png" alt="쿼터뷰로 내려다본 아늑한 방, 미니 RPG 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/mini-rpg.png?v=__BUILD__" alt="쿼터뷰로 내려다본 아늑한 방, 미니 RPG 화면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-row">
             <h3>미니 RPG · 방 구경</h3>
             <span class="chip chip-primary">3D 게임</span>
@@ -154,7 +175,7 @@
 
       <article class="card card-sm span-2 accent-primary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/penthouse.png" alt="복층 펜트하우스 거실 3D 공간 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/penthouse.png?v=__BUILD__" alt="복층 펜트하우스 거실 3D 공간 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-row">
             <h3>펜트하우스 거실</h3>
             <span class="chip chip-neutral">3D 공간</span>
@@ -169,7 +190,7 @@
 
       <article class="card card-sm span-3 accent-primary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/home-3d.png" alt="집 전체를 3D로 만든 우리 집 3D 구경 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/home-3d.png?v=__BUILD__" alt="집 전체를 3D로 만든 우리 집 3D 구경 화면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-row">
             <h3>우리 집 3D 구경</h3>
             <span class="chip chip-neutral">3D 공간</span>
@@ -184,7 +205,7 @@
 
       <article class="card card-sm span-3 accent-secondary">
         <div class="card-top">
-          <div class="thumb"><img src="assets/thumbs/christmas-card.png" alt="펼쳐지는 크리스마스 카드 화면 미리보기" loading="lazy" width="1280" height="800"></div>
+          <div class="thumb"><img src="assets/thumbs/christmas-card.png?v=__BUILD__" alt="펼쳐지는 크리스마스 카드 화면 미리보기" loading="lazy" width="1280" height="800"></div>
           <div class="card-row">
             <h3>크리스마스 카드</h3>
             <span class="chip chip-secondary">인터랙티브 카드</span>
@@ -232,6 +253,6 @@
   <div class="wrap">© 2026 My Portfolio · Made with Claude Code</div>
 </footer>
 
-<script src="script.js?v=20261223"></script>
+<script src="script.js?v=__BUILD__"></script>
 </body>
 </html>
