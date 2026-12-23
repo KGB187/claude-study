@@ -1,0 +1,148 @@
+:root {
+  --bg: #0f1117;
+  --panel: #181b24;
+  --panel-2: #1f2330;
+  --line: #2a2f3d;
+  --text: #e8eaf0;
+  --muted: #9aa1b2;
+  --accent: #7c9cff;
+  --accent-2: #ffb86b;
+  --radius: 16px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+a { color: inherit; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+/* ── 공통 메뉴 ── */
+header.nav {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(15, 17, 23, 0.85);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+.logo { font-weight: 800; text-decoration: none; letter-spacing: -0.02em; }
+.logo span { color: var(--accent); }
+.nav ul { display: flex; gap: 4px; list-style: none; }
+.nav ul a {
+  display: block; padding: 8px 14px; border-radius: 999px;
+  text-decoration: none; color: var(--muted); font-size: 15px;
+  transition: background .2s, color .2s;
+}
+.nav ul a:hover, .nav ul a:focus-visible { background: var(--panel-2); color: var(--text); }
+
+/* ── 소개 ── */
+.hero { padding: 72px 0 56px; }
+.hero .wrap { display: flex; gap: 32px; align-items: center; }
+.avatar {
+  flex: none; width: 112px; height: 112px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 52px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+.hero h1 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.25; }
+.hero p { color: var(--muted); margin-top: 10px; max-width: 620px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tags span {
+  font-size: 13px; padding: 4px 12px; border-radius: 999px;
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+}
+
+section { padding: 48px 0; }
+.section-title { font-size: 24px; letter-spacing: -0.02em; margin-bottom: 6px; }
+.section-sub { color: var(--muted); margin-bottom: 28px; }
+
+/* ── 작품 카드 ── */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.card {
+  display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); overflow: hidden;
+  transition: transform .25s, border-color .25s, box-shadow .25s;
+}
+.card:hover { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+.preview {
+  position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+  background: #000;
+}
+/* 실제 작품을 축소해서 미리보기로 보여 줌 */
+.preview iframe {
+  position: absolute; top: 0; left: 0;
+  width: 400%; height: 400%;
+  transform: scale(0.25); transform-origin: 0 0;
+  border: 0; pointer-events: none;
+}
+.preview .badge {
+  position: absolute; left: 12px; top: 12px;
+  font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: rgba(0,0,0,.6); color: #fff; backdrop-filter: blur(4px);
+}
+.card-body { padding: 20px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.card h3 { font-size: 19px; letter-spacing: -0.02em; }
+.card p { color: var(--muted); font-size: 14.5px; }
+.card .how { font-size: 13px; color: var(--muted); background: var(--panel-2); padding: 8px 12px; border-radius: 10px; }
+.card .how b { color: var(--text); font-weight: 600; }
+.card .open {
+  margin-top: auto; align-self: flex-start;
+  padding: 9px 18px; border-radius: 999px;
+  background: var(--accent); color: #0b0d12; font-weight: 700; font-size: 14px;
+  text-decoration: none; transition: filter .2s;
+}
+.card .open:hover { filter: brightness(1.12); }
+
+/* ── 방명록 ── */
+.guestbook { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
+form.gb-form {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 22px; display: flex; flex-direction: column; gap: 14px;
+  position: sticky; top: 84px;
+}
+label { font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+input, textarea {
+  font: inherit; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; resize: vertical;
+}
+input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.count { font-size: 12px; color: var(--muted); text-align: right; margin-top: -8px; }
+button {
+  font: inherit; font-weight: 700; cursor: pointer;
+  background: var(--accent-2); color: #1a1205; border: 0; border-radius: 10px; padding: 11px;
+  transition: filter .2s;
+}
+button:hover { filter: brightness(1.08); }
+.gb-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.gb-item {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 16px 18px; animation: pop .3s ease;
+}
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.gb-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.gb-name { font-weight: 700; }
+.gb-date { font-size: 12px; color: var(--muted); }
+.gb-del {
+  margin-left: auto; background: none; color: var(--muted); padding: 2px 8px;
+  font-size: 12px; font-weight: 400; border: 1px solid var(--line); border-radius: 8px;
+}
+.gb-del:hover { color: #ff7b7b; border-color: #ff7b7b; }
+.gb-msg { white-space: pre-wrap; word-break: break-word; }
+.gb-empty { color: var(--muted); padding: 28px; text-align: center; border: 1px dashed var(--line); border-radius: 14px; }
+
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; text-align: center; }
+
+@media (max-width: 900px) {
+  .cards { grid-template-columns: 1fr 1fr; }
+  .guestbook { grid-template-columns: 1fr; }
+  form.gb-form { position: static; }
+}
+@media (max-width: 620px) {
+  .cards { grid-template-columns: 1fr; }
+  .hero .wrap { flex-direction: column; align-items: flex-start; }
+  .nav ul a { padding: 8px 10px; font-size: 14px; }
+}

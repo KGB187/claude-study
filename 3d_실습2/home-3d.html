@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 집 3D 구경</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif; background: #eef1f5; color: #2b2f36; }
+  #app { display: flex; height: 100%; }
+
+  /* 왼쪽 방 버튼 */
+  #sidebar {
+    width: 230px; flex-shrink: 0; background: #fff; border-right: 1px solid #e2e6ec;
+    display: flex; flex-direction: column; padding: 22px 16px; gap: 8px; z-index: 2;
+  }
+  #sidebar h1 { font-size: 19px; margin-bottom: 4px; }
+  #sidebar .sub { font-size: 12.5px; color: #7a828e; margin-bottom: 14px; }
+  .room-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 11px 12px; border: 1px solid transparent; border-radius: 10px;
+    background: #f5f7fa; font: inherit; font-size: 15px; cursor: pointer; text-align: left;
+    transition: background .15s, border-color .15s, transform .1s;
+  }
+  .room-btn:hover { background: #eaf0f8; }
+  .room-btn:active { transform: scale(.98); }
+  .room-btn.active { background: #e3edff; border-color: #6c9cff; font-weight: 600; }
+  .room-btn .ico { font-size: 18px; width: 24px; text-align: center; }
+  .room-btn .size { margin-left: auto; font-size: 12px; color: #8a919c; font-weight: 400; }
+  .sep { height: 1px; background: #e8ebf0; margin: 8px 0; }
+  .toggle { font-size: 14px; }
+  #info {
+    margin-top: auto; font-size: 12.5px; line-height: 1.7; color: #6b7380;
+    background: #f7f8fa; border-radius: 10px; padding: 12px;
+  }
+  #info b { color: #2b2f36; }
+
+  /* 3D 화면 */
+  #view { position: relative; flex: 1; overflow: hidden; }
+  #view canvas { display: block; }
+  .label {
+    padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.92);
+    font-size: 13px; font-weight: 600; color: #2b2f36; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+    cursor: pointer; user-select: none; white-space: nowrap; transition: background .15s;
+  }
+  .label:hover { background: #e3edff; }
+  .label.small { font-size: 11px; font-weight: 500; opacity: .85; cursor: default; }
+  #hint {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+    background: rgba(30,34,40,.72); color: #fff; font-size: 12.5px;
+    padding: 8px 14px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <h1>🏠 우리 집 구경</h1>
+    <p class="sub">방 버튼을 누르면 그 방으로 이동해요</p>
+    <div id="buttons"></div>
+    <div class="sep"></div>
+    <button class="room-btn toggle" id="wallToggle"><span class="ico">🧱</span>벽 낮추기</button>
+    <div id="info"></div>
+  </aside>
+  <main id="view">
+    <div id="hint">드래그: 회전 · 우클릭 드래그: 이동 · 휠: 확대/축소 · 바닥 클릭: 그 방으로 이동</div>
+  </main>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+/* ───────── 집 구조 데이터 (단위: m) ─────────
+   area: [x시작, x끝, z시작, z끝]  — 실제 우리 집 치수로 바꿔도 돼요 */
+const ROOMS = {
+  living:  { name: '거실',   icon: '🛋️', area: [-1, 7,  0, 5],  floor: 0xd8b98e },
+  kitchen: { name: '주방',   icon: '🍳', area: [-1, 4, -5, 0],  floor: 0xe9e5dd },
+  master:  { name: '안방',   icon: '🛏️', area: [-7, -1, -5, 1], floor: 0xc9a67a },
+  small:   { name: '작은방', icon: '📚', area: [-7, -1, 1, 5],  floor: 0xd4b58b },
+  bath:    { name: '욕실',   icon: '🛁', area: [4, 7, -5, -2],  floor: 0xc3dbe2 },
+};
+const ENTRANCE = { name: '현관', area: [4, 7, -2, 0], floor: 0xb9b6b0 };
+const WALL_H = 2.4, WALL_T = 0.12;
+const OVERVIEW = { cam: new THREE.Vector3(9, 17, 15), target: new THREE.Vector3(0, 0, 0) };
+
+/* ───────── 기본 장면 ───────── */
+const view = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef1f5);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+camera.position.copy(OVERVIEW.cam);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+Object.assign(labelRenderer.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none' });
+view.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 3;
+controls.maxDistance = 40;
+controls.maxPolarAngle = Math.PI / 2 - 0.08;
+controls.target.copy(OVERVIEW.target);
+
+// 조명
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c0cc, 0.9));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.6);
+sun.position.set(8, 16, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// 바깥 땅
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0xdde2e8 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.02;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ───────── 도우미 함수 ───────── */
+const matCache = {};
+function mat(color) {
+  return matCache[color] ??= new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
+}
+// 바닥면(y)을 기준으로 상자 배치
+function box(w, h, d, color, x, z, y = 0, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function cyl(rt, rb, h, color, x, z, y = 0, parent = scene) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 24), mat(color));
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function group(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  scene.add(g);
+  return g;
+}
+function label(text, x, z, y, cls = '', onClick) {
+  const div = document.createElement('div');
+  div.className = 'label ' + cls;
+  div.textContent = text;
+  div.style.pointerEvents = onClick ? 'auto' : 'none';
+  if (onClick) div.addEventListener('click', onClick);
+  const obj = new CSS2DObject(div);
+  obj.position.set(x, y, z);
+  scene.add(obj);
+  return obj;
+}
+
+/* ───────── 바닥 ───────── */
+const floorMeshes = [];
+function makeFloor(key, room) {
+  const [x1, x2, z1, z2] = room.area;
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(x2 - x1, 0.06, z2 - z1),
+    new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.85 })
+  );
+  m.position.set((x1 + x2) / 2, 0.0, (z1 + z2) / 2);
+  m.receiveShadow = false;   // 벽 그림자가 바닥에 줄무늬처럼 생기지 않도록
+  m.userData.room = key;
+  scene.add(m);
+  floorMeshes.push(m);
+  return m;
+}
+for (const [key, r] of Object.entries(ROOMS)) r.mesh = makeFloor(key, r);
+makeFloor(null, ENTRANCE);
+
+/* ───────── 벽 (문·창문 구멍 포함) ─────────
+   gaps: [시작, 끝, 종류]  종류 = 'door' | 'open' | 'window' */
+const walls = new THREE.Group();
+scene.add(walls);
+const WALL_COLOR = 0xf6f3ee;
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xa8d4f0, transparent: true, opacity: 0.35, roughness: 0.1 });
+
+function wall(x1, z1, x2, z2, gaps = []) {
+  const horiz = z1 === z2;
+  const a = horiz ? x1 : z1, b = horiz ? x2 : z2;
+  const piece = (s, e, y0, h, color = WALL_COLOR) => {
+    const len = e - s, mid = (s + e) / 2;
+    return horiz ? box(len, h, WALL_T, color, mid, z1, y0, walls)
+                 : box(WALL_T, h, len, color, x1, mid, y0, walls);
+  };
+  let cur = a;
+  for (const [g1, g2, type] of [...gaps].sort((p, q) => p[0] - q[0])) {
+    if (g1 > cur) piece(cur === a ? cur - WALL_T / 2 : cur, g1, 0, WALL_H);
+    if (type === 'door') piece(g1, g2, 2.05, WALL_H - 2.05);           // 문 위 상인방
+    if (type === 'window') {
+      piece(g1, g2, 0, 0.9);                                         // 창턱
+      piece(g1, g2, 2.1, WALL_H - 2.1);                              // 창 위
+      const glass = piece(g1, g2, 0.9, 1.2);
+      glass.material = glassMat; glass.castShadow = false;
+    }
+    cur = g2;
+  }
+  if (cur < b) piece(cur, b + WALL_T / 2, 0, WALL_H);
+}
+
+// 바깥 벽
+wall(-7, -5, 7, -5);                                              // 북쪽
+wall(-7, 5, 7, 5, [[0, 6, 'window']]);                            // 남쪽 (거실 큰 창)
+wall(-7, -5, -7, 5, [[-4, -2, 'window'], [2, 4, 'window']]);      // 서쪽 (안방·작은방 창)
+wall(7, -5, 7, 5, [[-1.6, -0.4, 'door']]);                        // 동쪽 (현관문)
+// 안쪽 벽
+wall(-1, -5, -1, 5, [[0.1, 0.95, 'door'], [1.3, 2.2, 'door']]);   // 침실 ↔ 거실
+wall(-7, 1, -1, 1);                                               // 안방 ↔ 작은방
+wall(-1, 0, 7, 0, [[0, 3, 'open'], [4.4, 6.8, 'open']]);          // 주방·현관 ↔ 거실
+wall(4, -5, 4, -2);                                               // 주방 ↔ 욕실
+wall(4, -2, 7, -2, [[4.3, 5.1, 'door']]);                         // 욕실 ↔ 현관
+box(0.06, 2.0, 1.15, 0x8a5a3c, 7, -1.0, 0, walls);                // 현관문
+
+/* ───────── 가구 ───────── */
+const WOOD = 0xa0703f, DARK = 0x3a3f47, WHITE = 0xfafafa;
+
+function bed(x, z, w, l, rotY, blanket) {
+  const g = group(x, z, rotY);
+  box(w, 0.3, l, WOOD, 0, 0, 0, g);
+  box(w - 0.06, 0.2, l - 0.06, WHITE, 0, 0, 0.3, g);
+  box(w + 0.02, 0.06, l * 0.62, blanket, 0, l * 0.18, 0.48, g);
+  box(w, 0.95, 0.08, WOOD, 0, -l / 2, 0, g);
+  const pillows = w > 1.3 ? [-w / 4, w / 4] : [0];
+  for (const px of pillows) box(w > 1.3 ? w / 2 - 0.15 : w - 0.25, 0.12, 0.35, 0xf0ece4, px, -l / 2 + 0.3, 0.5, g);
+}
+function chair(x, z, rotY, color = WOOD) {
+  const g = group(x, z, rotY);
+  box(0.42, 0.04, 0.42, color, 0, 0, 0.43, g);
+  for (const [lx, lz] of [[-.18, -.18], [.18, -.18], [-.18, .18], [.18, .18]]) box(0.04, 0.43, 0.04, color, lx, lz, 0, g);
+  box(0.42, 0.45, 0.04, color, 0, -0.19, 0.47, g);
+}
+function table(x, z, w, d, h, color = WOOD) {
+  box(w, 0.05, d, color, x, z, h - 0.05);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.05, h - 0.05, 0.05, color, x + sx * (w / 2 - 0.08), z + sz * (d / 2 - 0.08));
+}
+function plant(x, z, s = 1) {
+  cyl(0.18 * s, 0.13 * s, 0.35 * s, 0xc2734a, x, z);
+  const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.32 * s, 16, 12), mat(0x5d9b5a));
+  leaves.position.set(x, 0.65 * s, z);
+  leaves.castShadow = true;
+  scene.add(leaves);
+}
+
+// 거실
+box(2.8, 0.02, 2.4, 0xe9dfcf, 1.3, 3.7, 0.03);                       // 러그
+box(0.45, 0.5, 1.8, DARK, -0.7, 3.7);                                 // TV장
+box(0.06, 0.85, 1.5, 0x15171a, -0.75, 3.7, 0.6);                      // TV
+{ const g = group(2.6, 3.7, -Math.PI / 2);                            // 소파 (TV를 바라봄)
+  box(2.4, 0.42, 0.9, 0x6f8fb3, 0, 0, 0, g);
+  box(2.4, 0.5, 0.22, 0x5f7fa3, 0, -0.34, 0.42, g);
+  box(0.2, 0.25, 0.9, 0x5f7fa3, -1.1, 0, 0.42, g);
+  box(0.2, 0.25, 0.9, 0x5f7fa3, 1.1, 0, 0.42, g);
+  box(0.45, 0.3, 0.12, 0xf2c46d, -0.6, -0.18, 0.5, g); }
+table(1.1, 3.7, 0.6, 1.1, 0.4, 0xc49a6c);                             // 커피 테이블
+cyl(0.02, 0.02, 1.5, DARK, 3.9, 4.6); cyl(0.12, 0.2, 0.25, 0xfff2cc, 3.9, 4.6, 1.5); // 스탠드
+plant(6.5, 4.5); plant(-0.6, 2.5, 0.8);
+box(1.6, 0.8, 0.4, WOOD, 5.5, 0.3);                                   // 수납장
+
+// 주방
+box(0.8, 1.9, 0.7, 0xdfe3e8, -0.55, -4.55);                           // 냉장고
+box(4.0, 0.86, 0.6, WHITE, 1.8, -4.64);                               // 하부장
+box(4.02, 0.04, 0.64, 0x4b4f57, 1.8, -4.64, 0.86);                    // 상판
+box(0.6, 0.02, 0.4, 0xb8bec6, 1.4, -4.64, 0.9);                       // 싱크
+box(0.6, 0.02, 0.45, 0x111111, 3.0, -4.64, 0.9);                      // 가스레인지
+box(4.0, 0.7, 0.35, WHITE, 1.8, -4.77, 1.55);                         // 상부장
+table(1.5, -2.2, 1.6, 0.9, 0.74);                                     // 식탁
+chair(1.1, -2.85, 0); chair(1.9, -2.85, 0); chair(1.1, -1.55, Math.PI); chair(1.9, -1.55, Math.PI);
+cyl(0.18, 0.05, 0.15, 0xf2c46d, 1.5, -2.2, 1.9); cyl(0.005, 0.005, 0.5, DARK, 1.5, -2.2, 2.05); // 조명
+
+// 욕실
+box(1.6, 0.55, 0.75, WHITE, 6.1, -4.55);                              // 욕조
+box(1.4, 0.02, 0.55, 0x8cc9e8, 6.1, -4.55, 0.5);
+cyl(0.2, 0.17, 0.4, WHITE, 6.5, -2.65); box(0.2, 0.45, 0.45, WHITE, 6.8, -2.65, 0.3); // 변기
+box(0.5, 0.8, 0.8, 0xd9d4cc, 4.32, -3.5);                             // 세면대
+box(0.02, 0.7, 0.6, 0xcfe6f2, 4.08, -3.5, 1.15);                      // 거울
+
+// 안방
+box(2.6, 0.02, 2.0, 0xdcc9b0, -4, -2.8, 0.03);                        // 러그
+bed(-4, -3.85, 1.6, 2.1, 0, 0xe7a9a1);
+box(0.45, 0.5, 0.4, WOOD, -5.15, -4.7); box(0.45, 0.5, 0.4, WOOD, -2.85, -4.7); // 협탁
+cyl(0.08, 0.13, 0.3, 0xfff2cc, -5.15, -4.7, 0.5); cyl(0.08, 0.13, 0.3, 0xfff2cc, -2.85, -4.7, 0.5);
+box(0.6, 2.1, 2.0, 0xeae3d8, -6.64, -0.3);                            // 옷장
+box(1.2, 0.8, 0.45, WOOD, -2.0, 0.65);                                // 화장대
+plant(-1.5, -4.5, 0.8);
+
+// 작은방
+bed(-5.6, 1.6, 1.0, 2.0, Math.PI / 2, 0x9cc3a5);
+table(-3.2, 4.6, 1.2, 0.6, 0.74);                                     // 책상
+box(0.5, 0.32, 0.03, 0x22252a, -3.2, 4.75, 0.74);                     // 모니터
+chair(-3.2, 4.0, 0, 0x6b7a8f);
+{ const shelf = box(0.35, 1.8, 1.0, WOOD, -1.25, 4.0);                 // 책장 + 책
+  const colors = [0xd9534f, 0x5b8def, 0xf0ad4e, 0x5cb85c, 0x8e6bbf];
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++)
+    box(0.22, 0.38, 0.12, colors[(i + r) % 5], -1.36, 3.65 + i * 0.17, 0.2 + r * 0.55); }
+
+// 현관
+box(1.4, 1.0, 0.35, 0xeae3d8, 6.2, -1.78);                            // 신발장
+
+/* ───────── 방 이름표 ───────── */
+for (const [key, r] of Object.entries(ROOMS)) {
+  const [x1, x2, z1, z2] = r.area;
+  label(r.name, (x1 + x2) / 2, (z1 + z2) / 2, 2.9, '', () => goTo(key));
+}
+label('현관', 5.5, -1, 2.6, 'small');
+
+/* ───────── 카메라 이동 ───────── */
+let anim = null;
+let activeKey = 'overview';
+
+function viewFor(key) {
+  if (key === 'overview') return { cam: OVERVIEW.cam.clone(), target: OVERVIEW.target.clone() };
+  const [x1, x2, z1, z2] = ROOMS[key].area;
+  const target = new THREE.Vector3((x1 + x2) / 2, 0.4, (z1 + z2) / 2);
+  const dist = Math.max(x2 - x1, z2 - z1) * 1.05 + 3;
+  const cam = target.clone().add(new THREE.Vector3(dist * 0.35, dist * 0.95, dist * 0.72));
+  return { cam, target };
+}
+
+function goTo(key) {
+  activeKey = key;
+  const v = viewFor(key);
+  anim = { t: 0, fromCam: camera.position.clone(), fromTarget: controls.target.clone(), toCam: v.cam, toTarget: v.target };
+  for (const [k, r] of Object.entries(ROOMS)) r.mesh.material.emissive.setHex(k === key ? 0x2a1f0a : 0x000000);
+  document.querySelectorAll('[data-room]').forEach(b => b.classList.toggle('active', b.dataset.room === key));
+  showInfo(key);
+}
+controls.addEventListener('start', () => { anim = null; });   // 직접 돌리기 시작하면 이동 취소
+
+/* ───────── 왼쪽 버튼 & 정보 ───────── */
+const btnWrap = document.getElementById('buttons');
+const sizeOf = r => { const [x1, x2, z1, z2] = r.area; return (x2 - x1) * (z2 - z1); };
+function addButton(key, icon, name, extra = '') {
+  const b = document.createElement('button');
+  b.className = 'room-btn';
+  b.dataset.room = key;
+  b.innerHTML = `<span class="ico">${icon}</span>${name}${extra}`;
+  b.addEventListener('click', () => goTo(key));
+  btnWrap.appendChild(b);
+  btnWrap.appendChild(Object.assign(document.createElement('div'), { style: 'height:6px' }));
+}
+addButton('overview', '🏢', '전체 보기');
+for (const [key, r] of Object.entries(ROOMS)) addButton(key, r.icon, r.name, `<span class="size">${(sizeOf(r) / 3.3058).toFixed(1)}평</span>`);
+
+function showInfo(key) {
+  const info = document.getElementById('info');
+  if (key === 'overview') {
+    const total = Object.values(ROOMS).reduce((s, r) => s + sizeOf(r), 0) + sizeOf(ENTRANCE);
+    info.innerHTML = `<b>전체 보기</b><br>방 5개 + 현관<br>전용면적 약 ${total}㎡ (${(total / 3.3058).toFixed(1)}평)`;
+  } else {
+    const r = ROOMS[key], [x1, x2, z1, z2] = r.area;
+    info.innerHTML = `<b>${r.icon} ${r.name}</b><br>크기 ${x2 - x1}m × ${z2 - z1}m<br>면적 ${sizeOf(r)}㎡ (${(sizeOf(r) / 3.3058).toFixed(1)}평)`;
+  }
+}
+
+// 벽 낮추기 토글 (안쪽이 더 잘 보이게)
+let wallTargetScale = 1;
+const wallBtn = document.getElementById('wallToggle');
+wallBtn.addEventListener('click', () => {
+  wallTargetScale = wallTargetScale === 1 ? 0.35 : 1;
+  wallBtn.innerHTML = `<span class="ico">🧱</span>${wallTargetScale === 1 ? '벽 낮추기' : '벽 높이기'}`;
+  wallBtn.classList.toggle('active', wallTargetScale !== 1);
+});
+
+/* ───────── 바닥 클릭으로 방 이동 ───────── */
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', e => { downPos = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downPos || e.button !== 0) return;
+  const moved = Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]);
+  downPos = null;
+  if (moved > 5) return;                         // 드래그였으면 무시
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(floorMeshes)[0];
+  if (hit?.object.userData.room) goTo(hit.object.userData.room);
+});
+
+/* ───────── 크기 조절 & 렌더 루프 ───────── */
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  labelRenderer.setSize(w, h);
+}
+addEventListener('resize', resize);
+resize();
+
+const clock = new THREE.Clock();
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (anim) {
+    anim.t = Math.min(anim.t + dt / 1.1, 1);
+    const k = ease(anim.t);
+    camera.position.lerpVectors(anim.fromCam, anim.toCam, k);
+    controls.target.lerpVectors(anim.fromTarget, anim.toTarget, k);
+    if (anim.t >= 1) anim = null;
+  }
+  walls.scale.y += (wallTargetScale - walls.scale.y) * Math.min(dt * 8, 1);
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+});
+
+goTo('overview');
+</script>
+</body>
+</html>

@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>야근 탈출 : 잠긴 사무실</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #07080d; color: #e6e9f0;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif; }
+  body { display: flex; justify-content: center; padding: 14px 0; }
+  #game { width: 768px; user-select: none; }
+
+  /* ===== 상단 HUD ===== */
+  #hud { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px;
+    background: #12151f; border: 1px solid #262b3a; border-bottom: none; border-radius: 10px 10px 0 0; font-size: 14px; }
+  #hudLv { font-weight: bold; color: #ffd166; white-space: nowrap; }
+  #hudGoal { flex: 1; color: #b9c1d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hudTime { font-family: Consolas, monospace; font-size: 16px; min-width: 120px; text-align: right; }
+  #hudTime.danger { color: #ff5c5c; }
+  #hud button { background: #232838; color: #e6e9f0; border: 1px solid #39405a; border-radius: 6px;
+    padding: 5px 10px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  #hud button:hover { background: #2e3550; }
+  #hud button:disabled { opacity: .4; cursor: default; }
+
+  /* ===== 게임 화면 ===== */
+  #stage { position: relative; width: 768px; height: 480px; border: 1px solid #262b3a; overflow: hidden; }
+  canvas { display: block; }
+
+  /* 조사 모드 팝업 */
+  #modal { position: absolute; inset: 0; background: rgba(3,4,10,.78); display: flex; align-items: center; justify-content: center; }
+  #modal.hidden, #screen.hidden { display: none; }
+  .mbox { width: 700px; background: #141824; border: 1px solid #3a4260; border-radius: 12px; box-shadow: 0 10px 40px #000; overflow: hidden; }
+  .mbox.shake { animation: shake .35s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-10px)} 40%{transform:translateX(9px)} 60%{transform:translateX(-6px)} 80%{transform:translateX(4px)} }
+  .mhead { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #1c2131; border-bottom: 1px solid #2c3349; }
+  #mTitle { font-weight: bold; color: #ffd166; }
+  #mClose { background: #2b3145; color: #ddd; border: 1px solid #444c66; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-family: inherit; }
+  #mBody { padding: 12px; }
+  .row { display: flex; gap: 12px; align-items: center; justify-content: center; }
+  svg.scene { width: 100%; max-width: 640px; height: auto; display: block; border-radius: 8px; }
+  .row svg.scene { max-width: 460px; }
+  [data-act] { cursor: pointer; }
+  svg [data-act]:hover { filter: brightness(1.35); }
+
+  /* 키패드 */
+  .keypad { width: 170px; background: #1d2232; border: 1px solid #3a4260; border-radius: 10px; padding: 10px; }
+  .keypad.off { opacity: .45; }
+  .kdisp { background: #0b1a10; color: #59ff8b; font-family: Consolas, monospace; font-size: 26px; letter-spacing: 4px;
+    text-align: center; padding: 6px 0; border-radius: 6px; margin-bottom: 4px; }
+  .klabel { font-size: 11px; color: #8b93ad; text-align: center; margin-bottom: 8px; }
+  .kgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .kgrid button { padding: 9px 0; font-size: 17px; font-weight: bold; background: #2d3348; color: #eee; border: 1px solid #485070;
+    border-radius: 6px; cursor: pointer; font-family: inherit; }
+  .kgrid button:hover { background: #3b4360; }
+  .kgrid button:active { background: #59ff8b; color: #000; }
+
+  /* 화이트보드 */
+  .wb { background: #f4f6f2; color: #1d2a6b; border: 10px solid #9aa1ab; border-radius: 6px; padding: 16px 22px; min-height: 300px;
+    font-family: 'Comic Sans MS', 'Segoe Print', 'Malgun Gothic', cursive; font-size: 19px; line-height: 1.9; cursor: pointer; }
+  .wb-title { font-size: 22px; font-weight: bold; border-bottom: 2px solid #1d2a6b; margin-bottom: 6px; }
+  .circ { display: inline-block; border: 3px solid #e02424; border-radius: 50%; padding: 0 9px; color: #e02424; line-height: 1.3; font-weight: bold; }
+  .wb-foot { margin-top: 10px; font-size: 15px; color: #444; }
+  .wb-side { margin-top: 8px; font-size: 15px; color: #0b6b2b; border: 2px dashed #0b6b2b; padding: 4px 10px; display: inline-block; }
+
+  /* 시작/종료 화면 */
+  #screen { position: absolute; inset: 0; background: radial-gradient(circle at 50% 35%, #1a2036 0%, #05060b 75%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+  #screen h1 { margin: 0 0 6px; font-size: 34px; color: #ffd166; letter-spacing: 2px; }
+  #screen .story { color: #aab3cc; font-size: 14px; line-height: 1.7; margin-bottom: 16px; }
+  .lvgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 720px; }
+  .lvbtn { background: #171c2b; border: 1px solid #39405a; border-radius: 10px; padding: 10px 6px; color: #e6e9f0; cursor: pointer; font-family: inherit; }
+  .lvbtn:hover { border-color: #ffd166; background: #1f2539; }
+  .lvbtn b { display: block; font-size: 16px; color: #ffd166; margin-bottom: 4px; }
+  .lvbtn span { display: block; font-size: 11px; color: #99a2bb; line-height: 1.5; min-height: 50px; }
+  .lvbtn i { display: block; font-style: normal; font-size: 12px; color: #59ff8b; margin-top: 6px; }
+  .bigbtn { margin: 8px 6px 0; padding: 10px 26px; font-size: 16px; font-weight: bold; background: #ffd166; color: #222; border: none;
+    border-radius: 8px; cursor: pointer; font-family: inherit; }
+  .bigbtn.sub { background: #2b3145; color: #eee; }
+  .result { font-size: 18px; margin: 6px 0; }
+  .newrec { color: #59ff8b; font-weight: bold; }
+  .ctrl { margin-top: 14px; font-size: 12px; color: #77809a; }
+
+  #toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(20,24,36,.92); border: 1px solid #ffd166;
+    color: #ffd166; padding: 6px 16px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 5; }
+  #toast.show { opacity: 1; }
+  #toast.bad { border-color: #ff5c5c; color: #ff5c5c; }
+
+  /* ===== 하단 대사창 / 인벤토리 ===== */
+  #dialog { min-height: 52px; padding: 10px 16px; background: #0f121b; border: 1px solid #262b3a; border-top: none; font-size: 15px; line-height: 1.5; color: #e6e9f0; }
+  #dialog::before { content: '💬 '; }
+  #inv { display: flex; gap: 8px; padding: 10px; background: #12151f; border: 1px solid #262b3a; border-top: none; border-radius: 0 0 10px 10px; min-height: 84px; }
+  #inv .label { writing-mode: vertical-rl; font-size: 11px; color: #6c7590; letter-spacing: 2px; }
+  .slot { width: 82px; height: 62px; background: #1b2030; border: 2px solid #2d3448; border-radius: 8px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; cursor: pointer; font-size: 24px; transition: .12s; }
+  .slot small { font-size: 10px; color: #aab3cc; margin-top: 2px; white-space: nowrap; }
+  .slot:hover { border-color: #5a6488; }
+  .slot.sel { border-color: #ffd166; background: #2c2a1c; box-shadow: 0 0 10px #ffd16688; }
+  .slot.empty { cursor: default; opacity: .35; }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="hud">
+    <span id="hudLv">야근 탈출</span>
+    <span id="hudGoal">난이도를 선택하세요</span>
+    <span id="hudTime">⏱ --:--</span>
+    <button id="btnHint" disabled>💡 힌트 (3)</button>
+    <button id="btnReset" disabled>↺ 리셋</button>
+    <button id="btnMute">🔊</button>
+  </div>
+  <div id="stage">
+    <canvas id="cv" width="768" height="480"></canvas>
+    <div id="modal" class="hidden">
+      <div class="mbox" id="mbox">
+        <div class="mhead"><span id="mTitle"></span><button id="mClose">✕ 닫기 (ESC)</button></div>
+        <div id="mBody"></div>
+      </div>
+    </div>
+    <div id="screen"></div>
+    <div id="toast"></div>
+  </div>
+  <div id="dialog"><span id="dlgText">...잠깐 눈을 붙인다는 게, 벌써 밤 11시다.</span></div>
+  <div id="inv"></div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+ *  1. 설정 상수 (여기만 고치면 맵 / 난이도 / 정답 / 대사를 바꿀 수 있음)
+ * ===================================================================== */
+
+// 타일 크기(px). 맵 16 x 10 → 캔버스 768 x 480
+const TILE = 48;
+
+/* 맵 데이터 (가로 16 x 세로 10)
+ *  #: 벽       |: 파티션     .: 바닥      @: 시작 위치
+ *  D: 동료 책상  M: 내 책상    B: 팀장님 PC  P: 화분
+ *  C: 복합기    E: 배전반     W: 화이트보드  S: 미니 금고  X: 보안 출입문 */
+const MAP_DATA = [
+  '################',
+  '#W....|...B..S.#',
+  '#.....|........#',
+  '#.DD..|..DD..P.#',
+  '#..............#',
+  '#.....|........X',
+  '#.....|..DD....#',
+  '#.MM..|....C...#',
+  '#@..........E..#',
+  '################',
+];
+
+// 오브젝트 이름 (머리 위 [E] 표시용)
+const OBJECT_NAMES = {
+  D: '동료 책상', M: '내 책상', B: '팀장님 PC', P: '화분', C: '복합기',
+  E: '배전반', W: '화이트보드', S: '미니 금고', X: '보안 출입문',
+};
+
+/* 난이도 설정
+ *  sight      : 손전등 시야 반경(타일 단위)
+ *  flicker    : 손전등 깜빡임 여부
+ *  timeLimit  : 제한 시간(초). 0이면 제한 없음(경과 시간 표시)
+ *  penalty    : 오답 시 차감 시간(초)
+ *  plantKey   : 화분에 서랍 열쇠가 숨겨져 있는지
+ *  drawerLocked / drawerItem : 내 책상 서랍 잠김 여부, 서랍 안 아이템
+ *  needPower  : 시작 시 정전 상태인지(배전반 복구 필요)
+ *  usbSource  : 보안 USB 위치 (null | 'copier' | 'safe')
+ *  pcMode     : 팀장님 PC 잠금 방식 ('none' | 'password' | 'usb')
+ *  door       : 출입문 방식 ('code' | 'badge' | 'badgePin')
+ *  pinSource  : 출입 PIN 얻는 곳 (null | 'pc' | 'copier')
+ *  random     : 매 판 정답을 랜덤 생성할지 */
+const DIFFICULTY_CONFIG = {
+  1: { name: 'Lv.1 입문', sight: 5.2, flicker: false, timeLimit: 0, penalty: 0,
+       plantKey: true, drawerLocked: true, drawerItem: 'memo', needPower: false,
+       usbSource: null, pcMode: 'none', door: 'code', pinSource: null, random: false,
+       desc: '넓은 시야 · 시간 무제한<br>화분 → 서랍 → 출입문 코드',
+       intro: '보안 시스템이 잠겼다… 일단 주변부터 둘러보자. (방향키/WASD 이동, E 조사)' },
+  2: { name: 'Lv.2 쉬움', sight: 3.8, flicker: false, timeLimit: 0, penalty: 0,
+       plantKey: false, drawerLocked: false, drawerItem: 'badge_off', needPower: false,
+       usbSource: null, pcMode: 'password', door: 'badge', pinSource: null, random: false,
+       desc: '보통 시야 · 시간 무제한<br>사원증 → 팀장님 PC 활성화 → 태그',
+       intro: '야간엔 사원증이 비활성화되지… 팀장님 PC로 다시 켤 수 있을 거야.' },
+  3: { name: 'Lv.3 보통', sight: 2.8, flicker: false, timeLimit: 0, penalty: 0,
+       plantKey: false, drawerLocked: false, drawerItem: 'badge_off', needPower: true,
+       usbSource: 'copier', pcMode: 'usb', door: 'badge', pinSource: null, random: false,
+       desc: '좁은 시야 · 시간 무제한<br>배전반 → 복합기 USB → PC → 출입문',
+       intro: '정전까지 됐잖아?! 전기부터 살려야 PC든 복합기든 쓸 수 있겠다.' },
+  4: { name: 'Lv.4 어려움', sight: 2.6, flicker: false, timeLimit: 300, penalty: 15,
+       plantKey: false, drawerLocked: false, drawerItem: 'badge_off', needPower: false,
+       usbSource: 'safe', pcMode: 'usb', door: 'badgePin', pinSource: 'pc', random: false,
+       desc: '좁은 시야 · 제한 5분 (오답 -15초)<br>화이트보드 → 금고 → USB·사원증 → 출입문',
+       intro: '5분 뒤 보안 순찰 로봇이 돈다. 서두르자! 팀장님 금고에 보안 USB가 있다던데…' },
+  5: { name: 'Lv.5 극악', sight: 1.8, flicker: true, timeLimit: 240, penalty: 20,
+       plantKey: true, drawerLocked: true, drawerItem: 'badge_off', needPower: true,
+       usbSource: 'safe', pcMode: 'usb', door: 'badgePin', pinSource: 'copier', random: true,
+       desc: '깜빡이는 손전등 · 제한 4분 (오답 -20초)<br>매 판 랜덤 암호 풀코스',
+       intro: '손전등 배터리가 다 돼 간다… 정전에, 4분. 이번엔 진짜 큰일이다.' },
+};
+
+/* 퍼즐 정답 (Lv.1~4 고정값. Lv.5는 매 판 랜덤 생성)
+ *  doorCode   : Lv.1 출입문 코드 (MMDD 형식 → 메모에 'X월 X일'로 표시)
+ *  pcPassword : Lv.2 팀장님 PC 비밀번호 (MMDD 형식 → 포스트잇에 날짜로 표시)
+ *  breaker    : 차단기 정답 [조명, 냉난방, 콘센트] (1=ON, 0=OFF)
+ *  safeCode   : 미니 금고 비밀번호
+ *  doorPin    : 출입문 PIN (사원증 태그 후 입력) */
+const PUZZLE_ANSWERS = {
+  doorCode: '0423',
+  pcPassword: '1108',
+  breaker: [1, 0, 1],
+  safeCode: '3719',
+  doorPin: '5260',
+};
+const BREAKER_NAMES = ['조명', '냉난방', '콘센트'];
+
+// 화이트보드 문장 틀 ({c}=동그라미 친 정답 숫자, {d}=헷갈리게 하는 숫자)
+const WHITEBOARD_LINES = [
+  '신규 고객사 {c}곳 확보 (작년 {d}곳)',
+  '주간 보고 {d}회 → {c}회로 축소!!',
+  '회의실 {d}번방 금지, {c}번방만 사용',
+  '야근 {d}일 연속 → 이번 달 {c}일 이하로',
+];
+
+// 아이템 정보 (desc는 정답 객체 a를 받아 문장을 만든다)
+const ITEM_DATA = {
+  key:       { icon: '🔑', name: '서랍 열쇠',     desc: () => '작은 열쇠. 내 책상 서랍 열쇠 같다.' },
+  memo:      { icon: '📝', name: '메모',          desc: a => `"출입문 비번 바꿈. 내 생일로! (${mmdd(a.doorCode)})" — 내 글씨다.` },
+  badge_off: { icon: '🪪', name: '사원증(비활성)', desc: () => '내 사원증. 야간이라 비활성화돼 있다.' },
+  badge_on:  { icon: '💳', name: '사원증(활성)',   desc: () => '초록 불이 들어온 사원증! 출입문에 태그하자.' },
+  usb:       { icon: '💾', name: '보안 USB',      desc: () => '"관리자 전용" 스티커가 붙은 보안 USB.' },
+  pin:       { icon: '🧾', name: '출입 PIN',      desc: a => `임시 출입 PIN: ${a.doorPin}` },
+};
+
+// 대사 모음
+const DIALOGUE = {
+  plantDig: '흙 속에 뭔가 반짝… 서랍 열쇠다! 누가 여기다 숨겼지?',
+  plantSoil: '그냥 흙이다. 물은 좀 줘야겠네.',
+  plantLeaf: '몬스테라 잎이 축 처져 있다. 나처럼.',
+  plantPot: '무거운 화분이다. 들어 올리긴 무리.',
+  drawerLocked: '서랍이 잠겨 있다. 열쇠가 필요해.',
+  drawerMemo: '서랍이 열렸다! 안에 메모가 하나 있다. (인벤토리에서 클릭해 읽기)',
+  drawerBadge: '서랍에서 사원증을 찾았다. 그런데 불이 안 들어오네…',
+  drawerEmpty: '서랍은 이제 비어 있다.',
+  mug: '식어버린 아메리카노. 오늘만 세 잔째다.',
+  photo: '작년 워크숍 단체 사진. 다들 웃고 있다.',
+  myMonitor: '절전 모드인 내 모니터. 퇴근 보고서는 내일…',
+  pcNoPower: '전원이 들어오지 않는다. 정전 때문인가?',
+  pcLocked: '화면이 잠겨 있어서 아무것도 할 수 없다.',
+  pcWrong: '비밀번호가 틀렸다는 경고음이 울린다!',
+  pcUnlocked: '잠금 해제! 사원증 관리 시스템이 떠 있다.',
+  pcNeedUsb: '포트가 비어 있다. 보안 USB를 선택한 채로 클릭해야 해.',
+  pcUsbIn: '보안 USB 인증 완료! 관리자 화면이 열렸다.',
+  pcUsbAlready: 'USB는 이미 꽂혀 있다.',
+  pcPortNothing: '꽂을 만한 게 없다.',
+  pcNeedBadge: '카드 리더기다. 사원증을 선택한 채로 올려야 해.',
+  pcDecor: '팀장님 PC. 굳게 잠겨 있다. 지금은 필요 없어 보인다.',
+  badgeActivated: '삑! 사원증이 활성화됐다!',
+  badgeAlready: '사원증은 이미 활성화됐다.',
+  pinShownPc: '삑! 사원증 활성화 + 화면에 임시 출입 PIN이 떴다. 메모해 두자.',
+  printed: '"출입 PIN 출력 중…" 복합기 쪽에서 위잉- 소리가 난다.',
+  printAlready: '이미 출력했다. 복합기를 확인하자.',
+  copierNoPower: '복합기가 완전히 꺼져 있다.',
+  copierOpen: '덮개를 열었다. 토너 냄새뿐이다.',
+  copierOpenUsb: '걸린 종이 사이에… USB가 끼어 있다!',
+  copierClose: '덮개를 닫았다.',
+  copierUsb: '보안 USB를 손에 넣었다!',
+  copierStatus: '복합기 상태 표시창이다.',
+  trayEmpty: '출력함이 비어 있다.',
+  pinPaper: '출력물 획득! 출입 PIN이 적혀 있다.',
+  panelFine: '배전반은 정상이다. 건드리지 말자.',
+  panelDone: '전원은 이미 복구됐다.',
+  powerOn: '부우웅… 전원이 복구됐다! PC와 복합기가 살아났다.',
+  powerFail: '퍽! 차단기가 다시 내려갔다. 조합이 틀린 것 같다.',
+  boardFlavor: '주간 회의 메모… 지금은 별 도움이 안 될 것 같다.',
+  boardClue: '팀장님 글씨다. 빨간 동그라미가 눈에 띈다.',
+  safeNotNeeded: '팀장님 개인 금고. 지금 열 필요는 없어 보인다.',
+  safeWrong: '삐빅! 비밀번호가 틀렸다.',
+  safeOpen: '철컥! 금고가 열렸다. 안에 뭔가 있다.',
+  safeUsb: '보안 USB를 손에 넣었다!',
+  safeEmpty: '금고는 비어 있다.',
+  doorWrong: '삐-익! 비밀번호 오류. 보안 경고등이 깜빡인다.',
+  doorNeedBadge: '카드 리더기. 활성화된 사원증이 필요해.',
+  doorBadgeInactive: '"비활성 카드입니다." 먼저 활성화해야 해.',
+  doorBadgeOk: '삑! 사원증 인증 완료. 이제 PIN을 입력하자.',
+  doorTagFirst: '키패드가 잠겨 있다. 사원증부터 태그하자.',
+  doorLook: '굳게 닫힌 보안 출입문. 여길 나가야 집에 간다.',
+  win: '철컥— 문이 열렸다! 드디어 퇴근이다!!',
+  noHint: '힌트를 모두 사용했다. 스스로 생각해 보자.',
+};
+// 동료 책상 조사 시 랜덤 대사
+const DESK_FLAVOR = [
+  '김 대리 자리. 모니터에 "퇴근하고 싶다" 포스트잇.',
+  '박 주임 자리. 과자 부스러기만 가득하다.',
+  '최 사원 자리. 피규어가 나를 노려본다.',
+  '이 과장 자리. 결재 서류가 산더미다.',
+];
+
+/* =====================================================================
+ *  2. 사운드 (Web Audio API)
+ * ===================================================================== */
+let audioCtx = null, muted = false;
+function getAC() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+// 단순 음 (주파수, 길이, 파형, 볼륨, 끝 주파수, 지연)
+function tone(f, d, type = 'square', v = 0.08, f2 = null, delay = 0) {
+  if (muted) return;
+  const a = getAC(), t = a.currentTime + delay;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(v, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(a.destination);
+  o.start(t); o.stop(t + d + 0.03);
+}
+// 잡음 (발소리용)
+function noise(d, v, freq) {
+  if (muted) return;
+  const a = getAC();
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * d), a.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const src = a.createBufferSource(), flt = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = buf; flt.type = 'lowpass'; flt.frequency.value = freq; g.gain.value = v;
+  src.connect(flt).connect(g).connect(a.destination);
+  src.start();
+}
+const SFX = {
+  step:   () => noise(0.07, 0.25, 500),
+  click:  () => tone(900, 0.04, 'square', 0.04),
+  pickup: () => { tone(660, 0.1, 'triangle', 0.12); tone(990, 0.16, 'triangle', 0.12, null, 0.08); },
+  beep:   () => tone(1250, 0.07, 'square', 0.05),
+  wrong:  () => { tone(240, 0.18, 'sawtooth', 0.09, 120); tone(180, 0.25, 'sawtooth', 0.08, 90, 0.15); },
+  power:  () => tone(70, 0.8, 'sawtooth', 0.1, 260),
+  clear:  () => [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, null, i * 0.11)),
+  fail:   () => [400, 300, 200, 120].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.08, null, i * 0.18)),
+};
+
+/* =====================================================================
+ *  3. 유틸 / DOM
+ * ===================================================================== */
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const dark = document.createElement('canvas'); dark.width = W; dark.height = H;
+const dctx = dark.getContext('2d');
+
+const mmdd = code => `${+code.slice(0, 2)}월 ${+code.slice(2)}일`;
+const fmt = s => { s = Math.max(0, Math.ceil(s)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const rand4 = () => String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+const RECORD_KEY = 'officeEscapeHybrid_best';
+
+function loadRecords() { try { return JSON.parse(localStorage.getItem(RECORD_KEY)) || {}; } catch (e) { return {}; } }
+function saveRecord(lv, t) {
+  const r = loadRecords();
+  const isNew = !r[lv] || t < r[lv];
+  if (isNew) { r[lv] = Math.round(t * 10) / 10; try { localStorage.setItem(RECORD_KEY, JSON.stringify(r)); } catch (e) {} }
+  return isNew;
+}
+
+// 맵 시작 위치 찾기
+let START = { x: 1.5 * TILE, y: 1.5 * TILE };
+MAP_DATA.forEach((row, y) => { const x = row.indexOf('@'); if (x >= 0) START = { x: (x + 0.5) * TILE, y: (y + 0.5) * TILE }; });
+
+/* =====================================================================
+ *  4. 게임 상태
+ * ===================================================================== */
+let G = null;          // 현재 게임 상태 (시작 전에는 null)
+const keys = {};
+
+function buildAnswers(cfg) {
+  if (!cfg.random) return { ...PUZZLE_ANSWERS, breaker: [...PUZZLE_ANSWERS.breaker] };
+  let breaker;
+  do { breaker = [0, 0, 0].map(() => (Math.random() < 0.5 ? 1 : 0)); } while (breaker.every(v => v === 0));
+  return { doorCode: rand4(), pcPassword: rand4(), breaker, safeCode: rand4(), doorPin: rand4() };
+}
+
+function startLevel(lv) {
+  const cfg = DIFFICULTY_CONFIG[lv];
+  G = {
+    lv, cfg, ans: buildAnswers(cfg),
+    items: [], sel: null,
+    f: { brk: [0, 0, 0] },       // 진행 플래그
+    hints: 3, elapsed: 0, penalty: 0, running: true,
+    modal: null, keypad: '',
+    px: START.x, py: START.y, dir: -Math.PI / 2, stepT: 0, moving: false,
+    near: null, flickT: 0, flickMul: 1, lastGoal: '',
+  };
+  for (const k in keys) keys[k] = false;
+  $('screen').classList.add('hidden');
+  $('modal').classList.add('hidden');
+  $('btnHint').disabled = false;
+  $('btnReset').disabled = false;
+  renderInv(); updateHud(true);
+  say(cfg.intro);
+  SFX.click();
+}
+
+const hasItem = id => G.items.includes(id);
+function addItem(id) {
+  if (!hasItem(id)) G.items.push(id);
+  SFX.pickup();
+  toast(`획득: ${ITEM_DATA[id].icon} ${ITEM_DATA[id].name}`);
+  renderInv();
+}
+function removeItem(id) {
+  G.items = G.items.filter(i => i !== id);
+  if (G.sel === id) G.sel = null;
+  renderInv();
+}
+const powerOn = () => !G || !G.cfg.needPower || G.f.power;
+const remaining = () => G.cfg.timeLimit - G.elapsed - G.penalty;
+
+// 오답 처리 (난이도별 시간 차감)
+function wrong(msg) {
+  SFX.wrong();
+  say(msg);
+  if (G.cfg.penalty) { G.penalty += G.cfg.penalty; toast(`⏱ -${G.cfg.penalty}초`, true); }
+  const box = $('mbox'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+}
+
+/* =====================================================================
+ *  5. 진행 단계 → HUD 목표 / 동적 힌트
+ * ===================================================================== */
+function nextStep() {
+  const f = G.f, c = G.cfg;
+  const steps = [];
+  if (c.plantKey) steps.push({ done: f.plantDug, goal: '서랍 열쇠 찾기', hint: '화분 흙이 살짝 파헤쳐져 있던데… 화분을 조사해서 흙을 클릭해 보자.' });
+  steps.push({ done: f.drawerOpen, goal: c.drawerItem === 'memo' ? '내 책상 서랍 열기' : '내 사원증 찾기',
+    hint: c.drawerLocked ? '인벤토리에서 열쇠를 선택(클릭)한 채로, 시작 지점 옆 내 책상의 서랍을 클릭.' : '사원증은 내 책상(시작 지점 바로 위) 서랍에 넣어뒀었지.' });
+  if (c.usbSource === 'safe') steps.push({ done: f.sawBoard || f.safeOpen, goal: '금고 단서 찾기', hint: '왼쪽 위 구석 화이트보드에 팀장님 회의 메모가 있다.' });
+  if (c.needPower) steps.push({ done: f.power, goal: '전원 복구하기',
+    hint: c.usbSource === 'safe' ? '화이트보드 초록색 시설팀 메모대로 배전반 차단기를 맞추고 메인 레버를 당기자.' : '배전반(오른쪽 아래) 안쪽 라벨대로 차단기를 맞추고 메인 레버를 당기자.' });
+  if (c.usbSource === 'copier') steps.push({ done: f.usbGot, goal: '보안 USB 찾기', hint: '복합기에 "용지 걸림" 에러… 앞 덮개를 열어보자.' });
+  if (c.usbSource === 'safe') steps.push({ done: f.usbGot, goal: '미니 금고 열기', hint: '화이트보드의 빨간 동그라미 숫자를 위에서 아래 순서로 금고에 입력.' });
+  if (c.pcMode === 'password') steps.push({ done: f.pcUnlocked, goal: '팀장님 PC 잠금 해제', hint: '팀장님 모니터 아래 노란 포스트잇! 날짜를 4자리(MMDD)로 입력.' });
+  if (c.pcMode === 'usb') steps.push({ done: f.usbIn, goal: 'PC에 보안 USB 연결', hint: 'USB를 선택한 채로 팀장님 PC 본체의 USB 포트를 클릭.' });
+  if (c.pcMode !== 'none') steps.push({ done: f.badgeOn, goal: '사원증 활성화', hint: '비활성 사원증을 선택하고 PC 왼쪽의 카드 리더 패드를 클릭.' });
+  if (c.pinSource === 'copier') steps.push({ done: f.pinTaken, goal: '출입 PIN 출력물 챙기기',
+    hint: f.pinPrinted ? '복합기 왼쪽 출력함에서 출력물을 챙기자.' : '팀장님 PC 화면의 [출입 PIN 인쇄] 버튼을 누르자.' });
+  const doorHint = {
+    code: '메모(인벤토리 클릭)에 적힌 생일을 4자리(MMDD)로 출입문 키패드에 입력.',
+    badge: '활성화된 사원증을 선택하고 출입문(오른쪽 벽) 카드 리더를 클릭.',
+    badgePin: '사원증(활성)을 리더기에 태그한 뒤, 인벤토리의 출입 PIN을 키패드에 입력.',
+  }[c.door];
+  steps.push({ done: false, goal: '보안 출입문 열고 탈출!', hint: doorHint });
+  return steps.find(s => !s.done);
+}
+
+function updateHud(force) {
+  if (!G) return;
+  $('hudLv').textContent = G.cfg.name;
+  const step = nextStep();
+  if (force || step.goal !== G.lastGoal) { $('hudGoal').textContent = '🎯 목표: ' + step.goal; G.lastGoal = step.goal; }
+  $('btnHint').textContent = `💡 힌트 (${G.hints})`;
+  const t = $('hudTime');
+  if (G.cfg.timeLimit) {
+    const r = remaining();
+    t.textContent = '⏱ 남은 ' + fmt(r);
+    t.classList.toggle('danger', r < 60);
+  } else {
+    t.textContent = '⏱ ' + fmt(G.elapsed);
+    t.classList.remove('danger');
+  }
+}
+
+/* =====================================================================
+ *  6. 대사창 / 토스트 / 인벤토리
+ * ===================================================================== */
+let typeTimer = null;
+function say(text) {
+  clearInterval(typeTimer);
+  const el = $('dlgText');
+  let i = 0; el.textContent = '';
+  typeTimer = setInterval(() => {
+    i += 2; el.textContent = text.slice(0, i);
+    if (i >= text.length) clearInterval(typeTimer);
+  }, 16);
+}
+let toastTimer = null;
+function toast(text, bad = false) {
+  const el = $('toast');
+  el.textContent = text; el.classList.toggle('bad', bad); el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1500);
+}
+
+function renderInv() {
+  const inv = $('inv');
+  let h = '<div class="label">인벤토리</div>';
+  const list = G ? G.items : [];
+  for (let i = 0; i < 7; i++) {
+    const id = list[i];
+    if (id) {
+      const it = ITEM_DATA[id];
+      h += `<div class="slot ${G.sel === id ? 'sel' : ''}" data-item="${id}">${it.icon}<small>${it.name}</small></div>`;
+    } else h += '<div class="slot empty"></div>';
+  }
+  inv.innerHTML = h;
+}
+$('inv').addEventListener('click', e => {
+  const s = e.target.closest('[data-item]');
+  if (!s || !G || !G.running) return;
+  const id = s.dataset.item;
+  G.sel = G.sel === id ? null : id;
+  SFX.click();
+  say(G.sel ? `[${ITEM_DATA[id].name} 선택됨] ${ITEM_DATA[id].desc(G.ans)}` : '선택을 해제했다.');
+  renderInv();
+});
+
+/* =====================================================================
+ *  7. 키패드 컴포넌트
+ * ===================================================================== */
+function keypadHTML(label, disabled = false) {
+  const disp = G.keypad.padEnd(4, '_').split('').join(' ');
+  let h = `<div class="keypad ${disabled ? 'off' : ''}"><div class="kdisp">${disp}</div><div class="klabel">${label}</div><div class="kgrid">`;
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK']) h += `<button data-act="key:${k}">${k}</button>`;
+  return h + '</div></div>';
+}
+function keypadPress(k, onSubmit) {
+  if (k === 'C') { G.keypad = ''; SFX.beep(); }
+  else if (k === 'OK') {
+    if (G.keypad.length < 4) { SFX.wrong(); return; }
+    const v = G.keypad; G.keypad = ''; onSubmit(v);
+  } else if (G.keypad.length < 4) { G.keypad += k; SFX.beep(); }
+}
+
+/* =====================================================================
+ *  8. 조사 모드 씬 (오브젝트별 확대 화면 + 클릭 처리)
+ * ===================================================================== */
+const SVG = (inner, vb = '0 0 600 340') => `<svg class="scene" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+const BG = '<rect width="600" height="340" fill="#1a1f2c"/><rect y="260" width="600" height="80" fill="#232a3a"/>';
+
+const SCENES = {
+  /* ---------- 화분 ---------- */
+  P: {
+    title: '🪴 화분',
+    render() {
+      const f = G.f, hidden = G.cfg.plantKey && !f.plantDug;
+      return SVG(`${BG}
+        <g data-act="leaf">
+          <ellipse cx="240" cy="110" rx="70" ry="30" fill="#2f7d3a" transform="rotate(-35 240 110)"/>
+          <ellipse cx="360" cy="100" rx="75" ry="30" fill="#358a41" transform="rotate(30 360 100)"/>
+          <ellipse cx="300" cy="70" rx="30" ry="70" fill="#2a6e33"/>
+          <ellipse cx="200" cy="170" rx="60" ry="22" fill="#2f7d3a" transform="rotate(-10 200 170)"/>
+          <ellipse cx="400" cy="165" rx="60" ry="22" fill="#2a6e33" transform="rotate(12 400 165)"/>
+          <rect x="296" y="90" width="8" height="110" fill="#3d5c2a"/>
+        </g>
+        <polygon data-act="pot" points="210,200 390,200 365,325 235,325" fill="#a0552d" stroke="#6e3a1e" stroke-width="4"/>
+        <rect x="200" y="192" width="200" height="18" rx="4" fill="#b8663a" data-act="pot"/>
+        <g data-act="soil">
+          <ellipse cx="300" cy="200" rx="88" ry="12" fill="#4a3220"/>
+          ${hidden ? '<ellipse cx="335" cy="198" rx="22" ry="6" fill="#6b4a2e"/><path d="M335 186 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#ffe680"/>' : ''}
+          ${f.plantDug ? '<ellipse cx="335" cy="200" rx="20" ry="6" fill="#1e140c"/>' : ''}
+        </g>
+        <text x="300" y="30" fill="#8b93ad" font-size="14" text-anchor="middle">잎 · 화분 · 흙을 클릭해 보자</text>`);
+    },
+    act(a) {
+      const f = G.f;
+      if (a === 'soil') {
+        if (G.cfg.plantKey && !f.plantDug) { f.plantDug = true; addItem('key'); say(DIALOGUE.plantDig); }
+        else say(DIALOGUE.plantSoil);
+      } else if (a === 'leaf') say(DIALOGUE.plantLeaf);
+      else if (a === 'pot') say(DIALOGUE.plantPot);
+    },
+  },
+
+  /* ---------- 내 책상 ---------- */
+  M: {
+    title: '🗄️ 내 책상',
+    render() {
+      const f = G.f, locked = G.cfg.drawerLocked && !f.drawerOpen;
+      const drawer = f.drawerOpen
+        ? `<rect x="340" y="215" width="220" height="70" fill="#8a6a48" stroke="#5a4028" stroke-width="3"/>
+           <rect x="352" y="222" width="196" height="48" fill="#3b2a1a"/>
+           <text x="450" y="252" fill="#9c8a74" font-size="13" text-anchor="middle">(비어 있음)</text>`
+        : `<rect x="370" y="215" width="160" height="60" rx="4" fill="#7a5a3a" stroke="#5a4028" stroke-width="3"/>
+           <rect x="425" y="240" width="50" height="8" rx="4" fill="#c9b08a"/>
+           ${locked ? '<circle cx="450" cy="230" r="5" fill="#222"/><rect x="448" y="230" width="4" height="7" fill="#222"/>' : ''}`;
+      return SVG(`${BG}
+        <rect x="40" y="130" width="520" height="22" fill="#8a6a48"/>
+        <rect x="60" y="152" width="20" height="170" fill="#6b5036"/>
+        <rect x="370" y="152" width="160" height="170" fill="#6b5036"/>
+        <g data-act="monitor"><rect x="120" y="20" width="200" height="105" rx="6" fill="#1b1b1b" stroke="#444" stroke-width="3"/>
+          <rect x="132" y="30" width="176" height="84" fill="#0c0f16"/><text x="220" y="78" fill="#334" font-size="13" text-anchor="middle">절전 모드</text>
+          <rect x="210" y="125" width="20" height="8" fill="#333"/></g>
+        <g data-act="mug"><rect x="340" y="92" width="32" height="38" rx="4" fill="#e8e8e8"/><path d="M372 100 q14 8 0 20" stroke="#e8e8e8" stroke-width="5" fill="none"/>
+          <ellipse cx="356" cy="94" rx="14" ry="4" fill="#4a2c18"/></g>
+        <g data-act="photo"><rect x="400" y="70" width="60" height="60" fill="#c9a36a"/><rect x="406" y="76" width="48" height="48" fill="#6a8cbf"/>
+          <circle cx="420" cy="100" r="6" fill="#f1c27d"/><circle cx="438" cy="100" r="6" fill="#f1c27d"/></g>
+        <g data-act="drawer">${drawer}</g>
+        <rect x="380" y="290" width="140" height="22" fill="#5a4028"/>
+        <text x="300" y="335" fill="#8b93ad" font-size="13" text-anchor="middle">${locked ? '서랍 · 머그컵 · 액자를 클릭 (열쇠가 있다면 선택 후 서랍 클릭)' : '서랍 · 머그컵 · 액자를 클릭'}</text>`);
+    },
+    act(a) {
+      const f = G.f, c = G.cfg;
+      if (a === 'drawer') {
+        if (f.drawerOpen) return say(DIALOGUE.drawerEmpty);
+        if (c.drawerLocked && G.sel !== 'key') { SFX.wrong(); return say(DIALOGUE.drawerLocked); }
+        if (c.drawerLocked) removeItem('key');
+        f.drawerOpen = true;
+        addItem(c.drawerItem);
+        say(c.drawerItem === 'memo' ? DIALOGUE.drawerMemo : DIALOGUE.drawerBadge);
+      } else if (a === 'mug') say(DIALOGUE.mug);
+      else if (a === 'photo') say(DIALOGUE.photo);
+      else if (a === 'monitor') say(DIALOGUE.myMonitor);
+    },
+  },
+
+  /* ---------- 팀장님 PC ---------- */
+  B: {
+    title: '🖥️ 팀장님 PC',
+    render() {
+      const f = G.f, c = G.cfg, on = powerOn();
+      let screen = '';
+      if (!on) screen = '<text x="270" y="130" fill="#333" font-size="16" text-anchor="middle">(전원 없음)</text>';
+      else if (c.pcMode === 'none') screen = '<text x="270" y="120" fill="#7fa6d9" font-size="18" text-anchor="middle">🔒 잠김</text><text x="270" y="150" fill="#5c7aa3" font-size="12" text-anchor="middle">관리자만 접근 가능</text>';
+      else if (!f.pcUnlocked) {
+        screen = c.pcMode === 'password'
+          ? '<text x="270" y="105" fill="#bcd4ff" font-size="17" text-anchor="middle">🔒 잠금 화면</text><text x="270" y="135" fill="#7fa6d9" font-size="13" text-anchor="middle">비밀번호 4자리를 입력하세요 →</text>'
+          : '<text x="270" y="105" fill="#bcd4ff" font-size="17" text-anchor="middle">🔒 관리자 인증 필요</text><text x="270" y="135" fill="#7fa6d9" font-size="13" text-anchor="middle">보안 USB를 연결하세요</text>';
+      } else if (!f.badgeOn) {
+        screen = '<text x="270" y="90" fill="#9fffb8" font-size="16" text-anchor="middle">사원증 관리 시스템</text><text x="270" y="125" fill="#bcd4ff" font-size="13" text-anchor="middle">← 카드 리더에 사원증을 올려주세요</text><rect x="200" y="145" width="140" height="8" rx="4" fill="#2c4a7a"/>';
+      } else if (c.pinSource === 'pc') {
+        screen = `<text x="270" y="85" fill="#9fffb8" font-size="15" text-anchor="middle">✔ 사원증 활성화 완료</text><text x="270" y="115" fill="#bcd4ff" font-size="13" text-anchor="middle">임시 출입 PIN</text><text x="270" y="160" fill="#ffd166" font-size="38" font-family="Consolas,monospace" text-anchor="middle">${G.ans.doorPin}</text>`;
+      } else if (c.pinSource === 'copier') {
+        screen = `<text x="270" y="90" fill="#9fffb8" font-size="15" text-anchor="middle">✔ 사원증 활성화 완료</text>
+          <g data-act="print"><rect x="185" y="115" width="170" height="44" rx="8" fill="${f.pinPrinted ? '#3a4560' : '#2f6fd6'}"/>
+          <text x="270" y="143" fill="#fff" font-size="15" text-anchor="middle">${f.pinPrinted ? '출력 완료' : '🖨 출입 PIN 인쇄'}</text></g>`;
+      } else {
+        screen = '<text x="270" y="120" fill="#9fffb8" font-size="18" text-anchor="middle">✔ 사원증 활성화 완료</text>';
+      }
+      const sticky = c.pcMode === 'password'
+        ? `<g data-act="sticky" transform="rotate(-6 390 235)"><rect x="350" y="205" width="90" height="62" fill="#ffe066"/>
+           <text x="395" y="228" fill="#5a4a00" font-size="12" text-anchor="middle">PC 비번 =</text>
+           <text x="395" y="245" fill="#5a4a00" font-size="12" text-anchor="middle">결혼기념일</text>
+           <text x="395" y="261" fill="#c0392b" font-size="12" text-anchor="middle">(${mmdd(G.ans.pcPassword)})</text></g>` : '';
+      const usb = c.pcMode === 'usb'
+        ? `<g data-act="usbport"><rect x="472" y="150" width="56" height="16" rx="3" fill="#0d0d0d" stroke="${on ? '#5cc8ff' : '#444'}" stroke-width="2"/>
+           ${f.usbIn ? '<rect x="482" y="128" width="36" height="26" rx="3" fill="#e14b4b"/><rect x="490" y="150" width="20" height="10" fill="#bbb"/>' : ''}
+           <text x="500" y="185" fill="#8b93ad" font-size="11" text-anchor="middle">USB</text></g>` : '';
+      const pad = c.pcMode !== 'none'
+        ? `<g data-act="badgepad"><rect x="30" y="230" width="90" height="70" rx="8" fill="#2a2f3d" stroke="${f.badgeOn ? '#59ff8b' : '#5cc8ff'}" stroke-width="2"/>
+           <text x="75" y="262" fill="#9aa" font-size="12" text-anchor="middle">CARD</text><text x="75" y="280" fill="#9aa" font-size="11" text-anchor="middle">READER</text></g>` : '';
+      const svg = SVG(`${BG}
+        <rect x="0" y="295" width="600" height="45" fill="#4a3424"/>
+        <g data-act="screen"><rect x="120" y="25" width="300" height="190" rx="10" fill="#1d1d1d" stroke="#3a3a3a" stroke-width="3"/>
+          <rect x="135" y="40" width="270" height="160" fill="${on ? '#0b2342' : '#050505'}"/></g>
+        ${screen}
+        <rect x="255" y="215" width="30" height="40" fill="#2b2b2b"/><rect x="215" y="252" width="110" height="10" rx="4" fill="#2b2b2b"/>
+        <rect x="450" y="90" width="100" height="205" rx="6" fill="#262626" stroke="#3c3c3c" stroke-width="2"/>
+        <circle cx="500" cy="115" r="7" fill="${on ? '#59ff8b' : '#333'}"/>
+        ${usb}${pad}${sticky}`);
+      const needPad = on && c.pcMode === 'password' && !f.pcUnlocked;
+      return needPad ? `<div class="row">${svg}${keypadHTML('PC 비밀번호')}</div>` : svg;
+    },
+    act(a) {
+      const f = G.f, c = G.cfg;
+      if (a === 'sticky') return say(`포스트잇: "PC 비번 = 결혼기념일 (${mmdd(G.ans.pcPassword)})" …팀장님, 보안 의식 무엇.`);
+      if (!powerOn()) { SFX.wrong(); return say(DIALOGUE.pcNoPower); }
+      if (c.pcMode === 'none') return say(DIALOGUE.pcDecor);
+      if (a.startsWith('key:')) {
+        return keypadPress(a.slice(4), v => {
+          if (v === G.ans.pcPassword) { f.pcUnlocked = true; SFX.pickup(); say(DIALOGUE.pcUnlocked); }
+          else wrong(DIALOGUE.pcWrong);
+        });
+      }
+      if (a === 'usbport') {
+        if (f.usbIn) return say(DIALOGUE.pcUsbAlready);
+        if (G.sel !== 'usb') return say(DIALOGUE.pcNeedUsb);
+        removeItem('usb'); f.usbIn = true; f.pcUnlocked = true; SFX.power(); say(DIALOGUE.pcUsbIn);
+      } else if (a === 'badgepad') {
+        if (!f.pcUnlocked) return say(DIALOGUE.pcLocked);
+        if (f.badgeOn) return say(DIALOGUE.badgeAlready);
+        if (G.sel !== 'badge_off') return say(DIALOGUE.pcNeedBadge);
+        removeItem('badge_off'); addItem('badge_on'); f.badgeOn = true;
+        if (c.pinSource === 'pc') { G.items.push('pin'); renderInv(); say(DIALOGUE.pinShownPc); }
+        else say(DIALOGUE.badgeActivated);
+      } else if (a === 'print') {
+        if (f.pinPrinted) return say(DIALOGUE.printAlready);
+        f.pinPrinted = true; SFX.beep(); say(DIALOGUE.printed);
+      } else if (a === 'screen') {
+        say(!f.pcUnlocked ? DIALOGUE.pcLocked : '모니터 화면이다.');
+      }
+    },
+  },
+
+  /* ---------- 복합기 ---------- */
+  C: {
+    title: '🖨️ 복합기',
+    render() {
+      const f = G.f, c = G.cfg, on = powerOn();
+      const jam = c.usbSource === 'copier' && !f.usbGot;
+      const status = !on ? '' : jam ? 'E-07 용지 걸림' : (f.pinPrinted && !f.pinTaken ? '출력 완료' : '대기 중');
+      const door = f.copierOpen
+        ? `<rect x="150" y="170" width="300" height="110" fill="#1a1a1a"/>
+           <rect x="170" y="190" width="260" height="14" rx="7" fill="#444"/><rect x="170" y="240" width="260" height="14" rx="7" fill="#444"/>
+           <polygon points="200,215 380,210 390,232 210,236" fill="#f2f2f2"/>
+           ${jam ? '<g data-act="usb"><rect x="285" y="205" width="44" height="22" rx="3" fill="#e14b4b"/><rect x="329" y="210" width="14" height="12" fill="#bbb"/><path d="M300 195 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" fill="#ffe680"/></g>' : ''}
+           <rect x="150" y="280" width="300" height="12" fill="#9aa0a8" data-act="cdoor"/>`
+        : `<g data-act="cdoor"><rect x="150" y="170" width="300" height="110" rx="4" fill="#b9bec6" stroke="#8a9099" stroke-width="3"/>
+           <rect x="270" y="215" width="60" height="10" rx="5" fill="#7a8089"/><text x="300" y="260" fill="#6a7079" font-size="12" text-anchor="middle">앞 덮개</text></g>`;
+      const paper = c.pinSource === 'copier' && f.pinPrinted && !f.pinTaken
+        ? '<rect x="45" y="128" width="90" height="26" fill="#fafafa" stroke="#ccc"/><text x="90" y="146" fill="#999" font-size="10" text-anchor="middle">PIN ****</text>' : '';
+      return SVG(`${BG}
+        <rect x="120" y="50" width="360" height="250" rx="8" fill="#cfd3da" stroke="#8a9099" stroke-width="3"/>
+        <rect x="130" y="40" width="340" height="20" rx="4" fill="#e3e6ea"/>
+        <g data-act="panel"><rect x="330" y="80" width="130" height="60" rx="6" fill="#3b3f47"/>
+          <rect x="340" y="88" width="110" height="30" fill="${on ? (jam ? '#3a1414' : '#11331b') : '#111'}"/>
+          <text x="395" y="108" fill="${jam ? '#ff6b6b' : '#59ff8b'}" font-size="12" text-anchor="middle">${status}</text>
+          <circle cx="350" cy="130" r="4" fill="${on ? (jam ? '#ff5c5c' : '#59ff8b') : '#222'}"/></g>
+        ${door}
+        <g data-act="tray"><rect x="40" y="150" width="100" height="14" fill="#9aa0a8"/><rect x="120" y="140" width="20" height="40" fill="#9aa0a8"/>${paper}</g>
+        <text x="90" y="200" fill="#8b93ad" font-size="12" text-anchor="middle">출력함</text>`);
+    },
+    act(a) {
+      const f = G.f, c = G.cfg;
+      if (!powerOn()) { SFX.wrong(); return say(DIALOGUE.copierNoPower); }
+      if (a === 'cdoor') {
+        f.copierOpen = !f.copierOpen;
+        say(f.copierOpen ? (c.usbSource === 'copier' && !f.usbGot ? DIALOGUE.copierOpenUsb : DIALOGUE.copierOpen) : DIALOGUE.copierClose);
+      } else if (a === 'usb') {
+        if (!f.usbGot) { f.usbGot = true; addItem('usb'); say(DIALOGUE.copierUsb); }
+      } else if (a === 'tray') {
+        if (c.pinSource === 'copier' && f.pinPrinted && !f.pinTaken) { f.pinTaken = true; addItem('pin'); say(DIALOGUE.pinPaper); }
+        else say(DIALOGUE.trayEmpty);
+      } else if (a === 'panel') say(DIALOGUE.copierStatus);
+    },
+  },
+
+  /* ---------- 배전반 ---------- */
+  E: {
+    title: '⚡ 배전반',
+    render() {
+      const f = G.f, c = G.cfg, on = powerOn();
+      const state = c.needPower && !f.power ? f.brk : [1, 1, 1];
+      let brk = '';
+      state.forEach((v, i) => {
+        const x = 130 + i * 100;
+        brk += `<g data-act="brk:${i}"><rect x="${x}" y="110" width="70" height="130" rx="6" fill="#2b2f38" stroke="#555c6a" stroke-width="2"/>
+          <rect x="${x + 22}" y="130" width="26" height="90" rx="4" fill="#15171c"/>
+          <rect x="${x + 17}" y="${v ? 132 : 180}" width="36" height="38" rx="4" fill="${v ? '#59c96b' : '#c94b4b'}"/>
+          <text x="${x + 35}" y="${v ? 156 : 204}" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">${v ? 'ON' : 'OFF'}</text>
+          <text x="${x + 35}" y="260" fill="#cfd3da" font-size="14" text-anchor="middle">${BREAKER_NAMES[i]}</text></g>`;
+      });
+      let label;
+      if (!c.needPower) label = '정상 운영 중';
+      else if (c.usbSource === 'safe') label = '※ 정전 시 설정값은 시설팀 메모 참조';
+      else label = '※ 정전 복구: ' + G.ans.breaker.map((v, i) => `${BREAKER_NAMES[i]} ${v ? 'ON' : 'OFF'}`).join(' · ') + ' → 메인 레버';
+      return SVG(`${BG}
+        <rect x="90" y="20" width="440" height="300" rx="8" fill="#6b7280" stroke="#4b5260" stroke-width="4"/>
+        <rect x="105" y="35" width="410" height="270" rx="4" fill="#474d59"/>
+        <g data-act="label"><rect x="120" y="48" width="320" height="40" rx="3" fill="#f5f0dc"/>
+          <text x="280" y="73" fill="#333" font-size="12" text-anchor="middle">${label}</text></g>
+        <circle cx="480" cy="68" r="14" fill="${on ? '#59ff8b' : '#5a1d1d'}" stroke="#222" stroke-width="3"/>
+        ${brk}
+        <g data-act="main"><rect x="440" y="110" width="60" height="150" rx="6" fill="#2b2f38" stroke="#555c6a" stroke-width="2"/>
+          <rect x="462" y="125" width="16" height="120" rx="6" fill="#15171c"/>
+          <rect x="450" y="${on ? 125 : 205}" width="40" height="34" rx="6" fill="#e0a526"/>
+          <text x="470" y="280" fill="#ffd166" font-size="13" font-weight="bold" text-anchor="middle">MAIN</text></g>`);
+    },
+    act(a) {
+      const f = G.f, c = G.cfg;
+      if (!c.needPower) return say(DIALOGUE.panelFine);
+      if (f.power) return say(DIALOGUE.panelDone);
+      if (a.startsWith('brk:')) { const i = +a.slice(4); f.brk[i] = f.brk[i] ? 0 : 1; SFX.beep(); }
+      else if (a === 'main') {
+        if (f.brk.every((v, i) => v === G.ans.breaker[i])) { f.power = true; SFX.power(); say(DIALOGUE.powerOn); toast('⚡ 전원 복구!'); }
+        else { f.brk = [0, 0, 0]; wrong(DIALOGUE.powerFail); }
+      } else if (a === 'label') say('배전반 안쪽에 붙은 안내 라벨이다.');
+    },
+  },
+
+  /* ---------- 화이트보드 ---------- */
+  W: {
+    title: '📋 화이트보드',
+    onOpen() { if (G.cfg.usbSource === 'safe') G.f.sawBoard = true; },
+    render() {
+      const c = G.cfg;
+      if (c.usbSource !== 'safe') {
+        return `<div class="wb" data-act="board"><div class="wb-title">📌 주간 회의</div>
+          1. 야근 줄이기 (←누가 썼냐)<br>2. 회식은 "자율" 참석<br>3. 탕비실 커피 머신 수리 요청<br>4. 금요일 오후 4시 = 집중 근무 시간…?
+          <div class="wb-foot">- 다음 회의: 월요일 9시 -</div></div>`;
+      }
+      const code = G.ans.safeCode;
+      const lines = WHITEBOARD_LINES.map((t, i) => {
+        const cDigit = code[i], dDigit = String((+cDigit + 3 + i) % 10);
+        return `${i + 1}. ` + t.replace('{c}', `<span class="circ">${cDigit}</span>`).replace('{d}', dDigit);
+      }).join('<br>');
+      const side = c.needPower
+        ? `<div class="wb-side">🔌 시설팀: 정전 시 차단기 ${G.ans.breaker.map((v, i) => `${BREAKER_NAMES[i]} ${v ? '○' : '✕'}`).join(' / ')} → MAIN</div>` : '';
+      return `<div class="wb" data-act="board"><div class="wb-title">📌 4분기 전략 회의 (팀장)</div>${lines}
+        <div class="wb-foot">※ 내 금고 = ◯ 위→아래 (까먹지 말자!)</div>${side}</div>`;
+    },
+    act() { say(G.cfg.usbSource === 'safe' ? DIALOGUE.boardClue : DIALOGUE.boardFlavor); },
+  },
+
+  /* ---------- 미니 금고 ---------- */
+  S: {
+    title: '🔐 미니 금고',
+    render() {
+      const f = G.f, use = G.cfg.usbSource === 'safe';
+      const body = f.safeOpen
+        ? `<rect x="130" y="60" width="300" height="240" rx="10" fill="#2a2f38" stroke="#14171c" stroke-width="5"/>
+           <rect x="150" y="80" width="260" height="200" fill="#0e1014"/>
+           <polygon points="430,60 520,40 520,320 430,300" fill="#3a404b" stroke="#14171c" stroke-width="4"/>
+           ${!f.usbGot ? '<g data-act="usb"><rect x="250" y="200" width="56" height="28" rx="4" fill="#e14b4b"/><rect x="306" y="207" width="16" height="14" fill="#bbb"/><path d="M280 180 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#ffe680"/></g>' : '<text x="280" y="185" fill="#555" font-size="14" text-anchor="middle">(비어 있음)</text>'}`
+        : `<rect x="130" y="60" width="300" height="240" rx="10" fill="#3a404b" stroke="#14171c" stroke-width="5"/>
+           <rect x="150" y="80" width="260" height="200" rx="6" fill="#444b57"/>
+           <circle cx="280" cy="180" r="45" fill="#2a2f38" stroke="#8b93ad" stroke-width="4"/>
+           <rect x="276" y="140" width="8" height="40" fill="#8b93ad"/>
+           <text x="280" y="270" fill="#9aa1ad" font-size="12" text-anchor="middle">PRIVATE</text>`;
+      const svg = SVG(`${BG}<g data-act="safe">${body}</g>`);
+      return f.safeOpen ? svg : `<div class="row">${svg}${keypadHTML('금고 비밀번호', !use)}</div>`;
+    },
+    act(a) {
+      const f = G.f;
+      if (G.cfg.usbSource !== 'safe') return say(DIALOGUE.safeNotNeeded);
+      if (a.startsWith('key:')) {
+        if (f.safeOpen) return;
+        return keypadPress(a.slice(4), v => {
+          if (v === G.ans.safeCode) { f.safeOpen = true; SFX.pickup(); say(DIALOGUE.safeOpen); }
+          else wrong(DIALOGUE.safeWrong);
+        });
+      }
+      if (a === 'usb' && f.safeOpen && !f.usbGot) { f.usbGot = true; addItem('usb'); say(DIALOGUE.safeUsb); }
+      else if (a === 'safe') say(f.safeOpen ? (f.usbGot ? DIALOGUE.safeEmpty : DIALOGUE.safeOpen) : '단단한 미니 금고. 4자리 비밀번호식이다.');
+    },
+  },
+
+  /* ---------- 보안 출입문 ---------- */
+  X: {
+    title: '🚪 보안 출입문',
+    render() {
+      const f = G.f, c = G.cfg;
+      const ok = f.doorBadgeOk;
+      const reader = c.door !== 'code'
+        ? `<g data-act="reader"><rect x="390" y="120" width="60" height="90" rx="8" fill="#20242e" stroke="#555c6a" stroke-width="2"/>
+           <circle cx="420" cy="140" r="7" fill="${ok ? '#59ff8b' : '#ff4d4d'}"/>
+           <rect x="400" y="160" width="40" height="36" rx="4" fill="#2f3545"/><text x="420" y="183" fill="#8b93ad" font-size="10" text-anchor="middle">CARD</text></g>` : '';
+      const svg = SVG(`${BG}
+        <rect x="0" y="0" width="600" height="260" fill="#232836"/>
+        <g data-act="door"><rect x="120" y="20" width="230" height="300" fill="#3d3127" stroke="#20180f" stroke-width="6"/>
+          <rect x="150" y="50" width="170" height="80" fill="#1a2738" stroke="#20180f" stroke-width="4"/>
+          <rect x="300" y="170" width="34" height="12" rx="6" fill="#c9b08a"/>
+          <rect x="185" y="0" width="100" height="22" fill="#0b3d1b"/><text x="235" y="16" fill="#59ff8b" font-size="14" font-weight="bold" text-anchor="middle">EXIT</text></g>
+        ${reader}
+        <text x="235" y="335" fill="#8b93ad" font-size="12" text-anchor="middle">${c.door === 'code' ? '키패드에 4자리 코드 입력' : c.door === 'badge' ? '사원증을 선택하고 리더기 클릭' : '① 사원증 태그 → ② PIN 입력'}</text>`);
+      if (c.door === 'badge') return svg;
+      const label = c.door === 'code' ? '출입 비밀번호' : (ok ? '출입 PIN 입력' : '사원증 태그 필요');
+      return `<div class="row">${svg}${keypadHTML(label, c.door === 'badgePin' && !ok)}</div>`;
+    },
+    act(a) {
+      const f = G.f, c = G.cfg;
+      if (a === 'door') return say(DIALOGUE.doorLook);
+      if (a === 'reader') {
+        if (G.sel === 'badge_on') {
+          if (c.door === 'badge') return win();
+          if (f.doorBadgeOk) return say(DIALOGUE.doorBadgeOk);
+          f.doorBadgeOk = true; SFX.beep(); say(DIALOGUE.doorBadgeOk);
+        } else if (G.sel === 'badge_off') wrong(DIALOGUE.doorBadgeInactive);
+        else say(DIALOGUE.doorNeedBadge);
+        return;
+      }
+      if (a.startsWith('key:')) {
+        if (c.door === 'code') return keypadPress(a.slice(4), v => (v === G.ans.doorCode ? win() : wrong(DIALOGUE.doorWrong)));
+        if (!f.doorBadgeOk) { SFX.wrong(); return say(DIALOGUE.doorTagFirst); }
+        keypadPress(a.slice(4), v => (v === G.ans.doorPin ? win() : wrong(DIALOGUE.doorWrong)));
+      }
+    },
+  },
+};
+
+function openModal(ch) {
+  G.modal = ch; G.keypad = '';
+  for (const k in keys) keys[k] = false;
+  const s = SCENES[ch];
+  if (s.onOpen) s.onOpen();
+  $('mTitle').textContent = s.title;
+  renderModal();
+  $('modal').classList.remove('hidden');
+  SFX.click();
+}
+function renderModal() { if (G && G.modal) $('mBody').innerHTML = SCENES[G.modal].render(); }
+function closeModal() {
+  if (G) G.modal = null;
+  $('modal').classList.add('hidden');
+}
+function doAct(a) {
+  if (!G || !G.running || !G.modal) return;
+  if (!a.startsWith('key:')) SFX.click();
+  SCENES[G.modal].act(a);
+  renderModal();
+  updateHud();
+}
+$('mBody').addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (t) doAct(t.dataset.act);
+});
+$('mClose').addEventListener('click', () => { closeModal(); SFX.click(); });
+
+/* =====================================================================
+ *  9. 클리어 / 실패 / 시작 화면
+ * ===================================================================== */
+function win() {
+  const t = G.elapsed + G.penalty;
+  G.running = false;
+  closeModal();
+  SFX.clear();
+  say(DIALOGUE.win);
+  const isNew = saveRecord(G.lv, t);
+  setTimeout(() => showEnd(true, t, isNew), 700);
+}
+function lose() {
+  G.running = false;
+  closeModal();
+  SFX.fail();
+  say('시간 초과… 아침 순찰 경비원에게 발견됐다. "또 야근하셨어요?"');
+  showEnd(false);
+}
+function showEnd(cleared, t, isNew) {
+  const rec = loadRecords()[G.lv];
+  $('screen').innerHTML = cleared
+    ? `<h1>🎉 탈출 성공!</h1><div class="story">드디어 퇴근이다. 내일은 꼭 정시 퇴근하자…</div>
+       <div class="result">${G.cfg.name} · 클리어 시간 <b>${fmt(t)}</b>${G.penalty ? ` (패널티 +${G.penalty}초 포함)` : ''}</div>
+       <div class="result">${isNew ? '<span class="newrec">🏆 최단 기록 갱신!</span>' : `최단 기록: ${fmt(rec)}`}</div>
+       <div><button class="bigbtn" data-again="1">다시 도전</button><button class="bigbtn sub" data-menu="1">난이도 선택</button></div>`
+    : `<h1 style="color:#ff5c5c">⏰ 시간 초과</h1><div class="story">보안 시스템이 아침까지 풀리지 않았다…</div>
+       <div class="result">${G.cfg.name} 실패</div>
+       <div><button class="bigbtn" data-again="1">다시 도전</button><button class="bigbtn sub" data-menu="1">난이도 선택</button></div>`;
+  $('screen').classList.remove('hidden');
+  updateHud();
+}
+function showMenu() {
+  const rec = loadRecords();
+  let h = `<h1>🌙 야근 탈출 : 잠긴 사무실</h1>
+    <div class="story">밤 11시. 야근하다 깜빡 잠든 사이 사무실 보안 시스템이 잠겨 버렸다.<br>
+    손전등 하나에 의지해 단서를 모으고, 보안 출입문을 열어 탈출하자!</div><div class="lvgrid">`;
+  for (const lv of [1, 2, 3, 4, 5]) {
+    const c = DIFFICULTY_CONFIG[lv];
+    h += `<button class="lvbtn" data-lv="${lv}"><b>${c.name}</b><span>${c.desc}</span><i>🏆 ${rec[lv] ? fmt(rec[lv]) : '기록 없음'}</i></button>`;
+  }
+  h += `</div><div class="ctrl">이동: 방향키 / WASD &nbsp;·&nbsp; 조사: E / Space &nbsp;·&nbsp; 닫기: ESC &nbsp;·&nbsp; 키패드: 숫자키 + Enter<br>
+    아이템은 하단 인벤토리에서 클릭해 선택한 뒤, 조사 화면에서 대상을 클릭해 사용</div>`;
+  $('screen').innerHTML = h;
+  $('screen').classList.remove('hidden');
+  $('btnHint').disabled = true;
+  $('btnReset').disabled = true;
+}
+$('screen').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.lv) startLevel(+b.dataset.lv);
+  else if (b.dataset.again) startLevel(G.lv);
+  else if (b.dataset.menu) { G = null; renderInv(); showMenu(); $('hudLv').textContent = '야근 탈출'; $('hudGoal').textContent = '난이도를 선택하세요'; $('hudTime').textContent = '⏱ --:--'; }
+});
+
+/* HUD 버튼 */
+$('btnHint').addEventListener('click', () => {
+  if (!G || !G.running) return;
+  SFX.click();
+  if (G.hints <= 0) return say(DIALOGUE.noHint);
+  G.hints--;
+  say('💡 ' + nextStep().hint);
+  updateHud();
+});
+$('btnReset').addEventListener('click', () => { if (G) startLevel(G.lv); });
+$('btnMute').addEventListener('click', () => { muted = !muted; $('btnMute').textContent = muted ? '🔇' : '🔊'; });
+// 버튼 클릭 후 포커스 해제 (스페이스바가 버튼을 다시 누르지 않도록)
+document.addEventListener('mouseup', () => setTimeout(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }, 0));
+
+/* =====================================================================
+ *  10. 입력 처리
+ * ===================================================================== */
+addEventListener('keydown', e => {
+  if (!G || !G.running) return;
+  if (G.modal) {
+    if (e.key === 'Escape') { closeModal(); SFX.click(); e.preventDefault(); return; }
+    if (/^[0-9]$/.test(e.key) || e.key === 'Enter' || e.key === 'Backspace') {
+      if ($('mBody').querySelector('.keypad:not(.off)')) {
+        e.preventDefault();
+        doAct('key:' + (e.key === 'Enter' ? 'OK' : e.key === 'Backspace' ? 'C' : e.key));
+      }
+    }
+    if (e.code === 'Space') e.preventDefault();
+    return;
+  }
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { tryInteract(); return; }
+  keys[e.code] = true;
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function tryInteract() {
+  const n = G.near;
+  if (!n) return;
+  if (n.ch === 'D') { SFX.click(); say(DESK_FLAVOR[(n.x + n.y) % DESK_FLAVOR.length]); return; }
+  openModal(n.ch);
+}
+
+/* =====================================================================
+ *  11. 탐색 모드 업데이트 (이동 · 충돌 · 근접 판정)
+ * ===================================================================== */
+const PLAYER_HALF = 13;
+const tileAt = (tx, ty) => (ty < 0 || ty >= MAP_DATA.length || tx < 0 || tx >= MAP_DATA[0].length) ? '#' : MAP_DATA[ty][tx];
+const isSolid = ch => ch !== '.' && ch !== '@';
+function collides(x, y) {
+  const h = PLAYER_HALF;
+  for (let ty = Math.floor((y - h) / TILE); ty <= Math.floor((y + h - 0.01) / TILE); ty++)
+    for (let tx = Math.floor((x - h) / TILE); tx <= Math.floor((x + h - 0.01) / TILE); tx++)
+      if (isSolid(tileAt(tx, ty))) return true;
+  return false;
+}
+function findNear() {
+  let best = null, bd = 60;
+  for (let y = 0; y < MAP_DATA.length; y++)
+    for (let x = 0; x < MAP_DATA[y].length; x++) {
+      const ch = MAP_DATA[y][x];
+      if (!OBJECT_NAMES[ch]) continue;
+      const d = Math.hypot((x + 0.5) * TILE - G.px, (y + 0.5) * TILE - G.py);
+      if (d < bd) { bd = d; best = { ch, x, y }; }
+    }
+  return best;
+}
+
+function update(dt) {
+  if (!G || !G.running) return;
+  G.elapsed += dt;
+  if (G.cfg.timeLimit && remaining() <= 0) { updateHud(); lose(); return; }
+
+  // 손전등 깜빡임 (Lv.5)
+  if (G.cfg.flicker) {
+    G.flickT -= dt;
+    if (G.flickT <= 0) {
+      if (Math.random() < 0.28) { G.flickMul = 0.3 + Math.random() * 0.3; G.flickT = 0.05 + Math.random() * 0.18; }
+      else { G.flickMul = 0.88 + Math.random() * 0.18; G.flickT = 0.12 + Math.random() * 0.5; }
+    }
+  }
+  if (G.modal) { G.moving = false; return; }
+
+  let dx = 0, dy = 0;
+  if (keys.ArrowLeft || keys.KeyA) dx--;
+  if (keys.ArrowRight || keys.KeyD) dx++;
+  if (keys.ArrowUp || keys.KeyW) dy--;
+  if (keys.ArrowDown || keys.KeyS) dy++;
+  G.moving = !!(dx || dy);
+  if (G.moving) {
+    if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+    const sp = 150 * dt;
+    if (!collides(G.px + dx * sp, G.py)) G.px += dx * sp;
+    if (!collides(G.px, G.py + dy * sp)) G.py += dy * sp;
+    G.dir = Math.atan2(dy, dx);
+    G.stepT += dt;
+    if (G.stepT > 0.3) { G.stepT = 0; SFX.step(); }
+  }
+  G.near = findNear();
+}
+
+/* =====================================================================
+ *  12. 렌더링
+ * ===================================================================== */
+function drawTile(ch, x, y) {
+  const X = x * TILE, Y = y * TILE, T = TILE;
+  ctx.fillStyle = (x + y) % 2 ? '#2a3040' : '#262c3b';
+  ctx.fillRect(X, Y, T, T);
+  switch (ch) {
+    case '#':
+      ctx.fillStyle = '#12151e'; ctx.fillRect(X, Y, T, T);
+      ctx.fillStyle = '#1d2230'; ctx.fillRect(X, Y, T, 4);
+      break;
+    case '|':
+      ctx.fillStyle = '#5d6373'; ctx.fillRect(X + T / 2 - 5, Y, 10, T);
+      ctx.fillStyle = '#7a8194'; ctx.fillRect(X + T / 2 - 5, Y, 3, T);
+      break;
+    case 'D': case 'M':
+      ctx.fillStyle = ch === 'M' ? '#8a6640' : '#6e5236'; ctx.fillRect(X + 2, Y + 6, T - 4, T - 12);
+      ctx.fillStyle = '#1b1b1b'; ctx.fillRect(X + T / 2 - 11, Y + 9, 22, 7);
+      ctx.fillStyle = '#3b3f4a'; ctx.fillRect(X + T / 2 - 9, Y + 22, 18, 6);
+      if (ch === 'M' && x === 2) { ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.arc(X + 9, Y + 30, 4, 0, 7); ctx.fill(); }
+      break;
+    case 'B':
+      ctx.fillStyle = '#5a3e28'; ctx.fillRect(X + 1, Y + 4, T - 2, T - 8);
+      ctx.fillStyle = '#111'; ctx.fillRect(X + 8, Y + 8, T - 16, 9);
+      ctx.fillStyle = powerOn() ? '#3b82f6' : '#222'; ctx.fillRect(X + 10, Y + 10, T - 20, 5);
+      ctx.fillStyle = '#2b2b2b'; ctx.fillRect(X + T - 12, Y + 22, 8, 16);
+      break;
+    case 'P':
+      ctx.fillStyle = '#8b4a26'; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, 13, 0, 7); ctx.fill();
+      ctx.fillStyle = '#2f7d3a';
+      [[-9, -7], [9, -6], [0, 10], [-8, 8], [8, 9], [0, -12]].forEach(([a, b]) => { ctx.beginPath(); ctx.arc(X + T / 2 + a, Y + T / 2 + b, 8, 0, 7); ctx.fill(); });
+      break;
+    case 'C':
+      ctx.fillStyle = '#9aa0a8'; ctx.fillRect(X + 4, Y + 4, T - 8, T - 8);
+      ctx.fillStyle = '#c9ced6'; ctx.fillRect(X + 7, Y + 7, T - 14, 16);
+      ctx.fillStyle = powerOn() ? '#59ff8b' : '#333'; ctx.fillRect(X + T - 14, Y + 30, 6, 4);
+      break;
+    case 'E':
+      ctx.fillStyle = '#5d6470'; ctx.fillRect(X + 6, Y + 4, T - 12, T - 8);
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath(); ctx.moveTo(X + 26, Y + 10); ctx.lineTo(X + 17, Y + 26); ctx.lineTo(X + 24, Y + 26); ctx.lineTo(X + 21, Y + 38); ctx.lineTo(X + 31, Y + 21); ctx.lineTo(X + 24, Y + 21); ctx.closePath(); ctx.fill();
+      break;
+    case 'W':
+      ctx.fillStyle = '#8a9099'; ctx.fillRect(X + 2, Y + 6, T - 4, T - 14);
+      ctx.fillStyle = '#e8ecef'; ctx.fillRect(X + 5, Y + 9, T - 10, T - 20);
+      ctx.strokeStyle = '#3456b0'; ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(X + 9, Y + 15 + i * 7); ctx.lineTo(X + 30 - i * 4, Y + 15 + i * 7); ctx.stroke(); }
+      ctx.strokeStyle = '#e02424'; ctx.beginPath(); ctx.arc(X + 36, Y + 22, 4, 0, 7); ctx.stroke();
+      break;
+    case 'S':
+      ctx.fillStyle = '#2f3540'; ctx.fillRect(X + 9, Y + 9, T - 18, T - 18);
+      ctx.strokeStyle = '#8b93ad'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, 7, 0, 7); ctx.stroke();
+      break;
+    case 'X':
+      ctx.fillStyle = '#12151e'; ctx.fillRect(X, Y, T, T);
+      ctx.fillStyle = '#4a3a2a'; ctx.fillRect(X, Y + 2, 14, T - 4);
+      ctx.fillStyle = G && (G.f.doorBadgeOk || G.f.badgeOn) ? '#59ff8b' : '#ff4d4d';
+      ctx.fillRect(X + 3, Y + 6, 6, 6);
+      break;
+  }
+}
+
+function drawPlayer() {
+  const { px, py, dir } = G;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 4, 14, 10, 0, 0, 7); ctx.fill();
+  ctx.rotate(dir + Math.PI / 2);
+  const bob = G.moving ? Math.sin(G.elapsed * 14) * 2 : 0;
+  ctx.fillStyle = '#2f5d9e'; ctx.beginPath(); ctx.ellipse(0, 2, 13, 9, 0, 0, 7); ctx.fill();   // 어깨
+  ctx.fillStyle = '#f1c27d'; ctx.beginPath(); ctx.arc(-11, 2 + bob, 4, 0, 7); ctx.arc(11, 2 - bob, 4, 0, 7); ctx.fill(); // 손
+  ctx.fillStyle = '#3a2a1e'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill();              // 머리
+  ctx.fillStyle = '#ffe680'; ctx.fillRect(9, -6 - bob, 4, 7);                                 // 손전등
+  ctx.restore();
+}
+
+function drawBubble(text) {
+  ctx.font = 'bold 13px Malgun Gothic, sans-serif';
+  const w = ctx.measureText(text).width + 18, x = G.px - w / 2, y = G.py - 46;
+  ctx.fillStyle = 'rgba(15,18,28,.92)'; ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, 24, 6) : ctx.rect(x, y, w, 24); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(G.px - 5, y + 24); ctx.lineTo(G.px + 5, y + 24); ctx.lineTo(G.px, y + 30); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, G.px, y + 12);
+}
+
+function draw() {
+  for (let y = 0; y < MAP_DATA.length; y++)
+    for (let x = 0; x < MAP_DATA[y].length; x++) drawTile(MAP_DATA[y][x], x, y);
+
+  const px = G ? G.px : START.x, py = G ? G.py : START.y;
+  if (G) drawPlayer();
+
+  // 손전등 시야 (어둠 레이어에 원형 구멍)
+  const r = (G ? G.cfg.sight * (G.cfg.flicker ? G.flickMul : 1) : 3) * TILE;
+  dctx.globalCompositeOperation = 'source-over';
+  dctx.clearRect(0, 0, W, H);
+  dctx.fillStyle = 'rgba(2,3,9,0.96)';
+  dctx.fillRect(0, 0, W, H);
+  dctx.globalCompositeOperation = 'destination-out';
+  const g = dctx.createRadialGradient(px, py, r * 0.1, px, py, r);
+  g.addColorStop(0, 'rgba(0,0,0,1)');
+  g.addColorStop(0.55, 'rgba(0,0,0,0.85)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  dctx.fillStyle = g;
+  dctx.beginPath(); dctx.arc(px, py, r, 0, Math.PI * 2); dctx.fill();
+  ctx.drawImage(dark, 0, 0);
+
+  // 따뜻한 손전등 색감
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  const g2 = ctx.createRadialGradient(px, py, 0, px, py, r);
+  g2.addColorStop(0, 'rgba(255,220,150,0.25)'); g2.addColorStop(1, 'rgba(255,220,150,0)');
+  ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // 어둠 속 비상구 표시 (방향 안내)
+  MAP_DATA.forEach((row, y) => { const x = row.indexOf('X'); if (x >= 0) {
+    ctx.fillStyle = 'rgba(89,255,139,.85)'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('EXIT', x * TILE + 8, y * TILE - 6);
+  } });
+
+  if (G && G.running && !G.modal && G.near) drawBubble(`[E] 조사하기 · ${OBJECT_NAMES[G.near.ch]}`);
+}
+
+/* =====================================================================
+ *  13. 메인 루프
+ * ===================================================================== */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  try {
+    update(dt);
+    if (G && G.running) updateHud();
+    draw();
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(loop);
+}
+
+renderInv();
+showMenu();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

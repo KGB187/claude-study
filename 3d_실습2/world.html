@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>미니 RPG · 방 구경</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #e9edf2; font-family: "Malgun Gothic", system-ui, sans-serif; color: #2b2f36; }
+  canvas { display: block; }
+  .pill {
+    position: fixed; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.92);
+    font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.12); pointer-events: none;
+  }
+  #title { top: 16px; left: 16px; }
+  #counter { top: 16px; right: 16px; font-size: 15px; }
+  #counter.all { background: #ffe9a8; }
+  #keys { bottom: 16px; left: 16px; font-weight: 500; color: #555c66; }
+  #prompt {
+    position: fixed; transform: translate(-50%, -100%); padding: 5px 11px; border-radius: 8px;
+    background: #2b2f36; color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    pointer-events: none; display: none;
+  }
+  #prompt::after {
+    content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+    border: 5px solid transparent; border-bottom: 0; border-top-color: #2b2f36;
+  }
+  #prompt kbd { background: #ffd36b; color: #2b2f36; border-radius: 4px; padding: 0 5px; margin-right: 4px; font-family: inherit; }
+  #dialog {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+    width: min(520px, 90vw); padding: 16px 20px; border-radius: 14px;
+    background: rgba(255,255,255,.96); box-shadow: 0 8px 24px rgba(0,0,0,.18);
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+  }
+  #dialog.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #dialog b { display: block; font-size: 15px; margin-bottom: 4px; }
+  #dialog p { font-size: 14.5px; line-height: 1.5; color: #4a515c; }
+  #done {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(30,34,40,.35);
+  }
+  #done.show { display: flex; }
+  #done .card {
+    background: #fff; border-radius: 18px; padding: 28px 36px; text-align: center;
+    box-shadow: 0 12px 32px rgba(0,0,0,.25); animation: pop .35s ease-out;
+  }
+  #done h2 { font-size: 26px; margin-bottom: 8px; }
+  #done p { color: #6b7380; margin-bottom: 18px; }
+  #done button {
+    font: inherit; font-size: 14px; font-weight: 600; padding: 9px 18px; border-radius: 10px;
+    border: 0; background: #6c9cff; color: #fff; cursor: pointer;
+  }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="pill" id="title">🏠 내 방 구경하기</div>
+<div class="pill" id="counter">구경 완료 0 / 8</div>
+<div class="pill" id="keys">이동: WASD / 방향키 · 살펴보기: E / 스페이스</div>
+<div id="prompt"><kbd>E</kbd><span></span></div>
+<div id="dialog"><b></b><p></p></div>
+<div id="done"><div class="card">
+  <h2>🎉 방 구경 끝!</h2>
+  <p>방 안의 소품 8개를 모두 살펴봤어요.</p>
+  <button id="doneBtn">계속 둘러보기</button>
+</div></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ════════════════════════════════════════
+   1단계: 기본 구조 (바닥 · 벽 · 창문 · 조명 · 쿼터뷰 카메라)
+   ════════════════════════════════════════ */
+const ROOM = 10, HALF = ROOM / 2;    // 바닥 10 × 10
+const WALL_H = 3, WALL_T = 0.2;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9edf2);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+// 쿼터뷰: 직교 카메라를 앞-오른쪽 위(약 45°)에 두고, 각도를 유지한 채 캐릭터를 따라감
+const VIEW = 12;
+const CAM_OFFSET = new THREE.Vector3(12, 12, 12);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+const camTarget = new THREE.Vector3(0, 0.5, 0);
+camera.position.copy(camTarget).add(CAM_OFFSET);
+camera.lookAt(camTarget);
+
+const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...opts });
+function box(w, h, d, material, x, y, z, parent = scene) {      // y = 바닥면 높이
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y + h / 2, z);
+  parent.add(m);
+  return m;
+}
+function cyl(rt, rb, h, material, x, y, z, parent = scene, seg = 24) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
+  m.position.set(x, y + h / 2, z);
+  parent.add(m);
+  return m;
+}
+function ball(r, material, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+const wallMat = mat(0xf4efe8, { roughness: 0.9 });
+const trimMat = mat(0xffffff, { roughness: 0.6 });
+
+// 바닥
+box(ROOM, 0.2, ROOM, mat(0xd8b98e, { roughness: 0.85 }), 0, -0.2, 0);
+
+// 뒤쪽 벽 (가운데 창문 구멍) + 왼쪽 벽
+const WIN_W = 3, WIN_BOTTOM = 0.9, WIN_TOP = 2.3;
+const backZ = -HALF - WALL_T / 2;
+const sideW = (ROOM - WIN_W) / 2;
+box(sideW, WALL_H, WALL_T, wallMat, -(WIN_W + sideW) / 2, 0, backZ);
+box(sideW, WALL_H, WALL_T, wallMat,  (WIN_W + sideW) / 2, 0, backZ);
+box(WIN_W, WIN_BOTTOM, WALL_T, wallMat, 0, 0, backZ);
+box(WIN_W, WALL_H - WIN_TOP, WALL_T, wallMat, 0, WIN_TOP, backZ);
+box(WALL_T, WALL_H, ROOM + WALL_T, wallMat, -HALF - WALL_T / 2, 0, -WALL_T / 2);
+
+// 창문 (유리 + 창틀)
+const winH = WIN_TOP - WIN_BOTTOM;
+const glassMat = mat(0xbfe3ff, { emissive: 0x9fd2ff, emissiveIntensity: 0.6, transparent: true, opacity: 0.75, roughness: 0.1 });
+box(WIN_W, winH, 0.04, glassMat, 0, WIN_BOTTOM, backZ);
+const F = 0.08;
+box(WIN_W + F * 2, F, WALL_T + 0.06, trimMat, 0, WIN_BOTTOM - F, backZ);
+box(WIN_W + F * 2, F, WALL_T + 0.06, trimMat, 0, WIN_TOP, backZ);
+box(F, winH, WALL_T + 0.06, trimMat, -WIN_W / 2 - F / 2, WIN_BOTTOM, backZ);
+box(F, winH, WALL_T + 0.06, trimMat,  WIN_W / 2 + F / 2, WIN_BOTTOM, backZ);
+box(F, winH, WALL_T + 0.02, trimMat, 0, WIN_BOTTOM, backZ);
+
+// 조명
+scene.add(new THREE.HemisphereLight(0xffffff, 0xc9ced6, 1.1));
+const sun = new THREE.DirectionalLight(0xffe7c2, 1.4);     // 창문 쪽 햇빛
+sun.position.set(0, 8, -12);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+fill.position.set(10, 12, 10);
+scene.add(fill);
+const windowGlow = new THREE.PointLight(0xffe2b0, 6, 7, 2);  // 창문 앞 햇살
+windowGlow.position.set(0, 1.8, -HALF + 0.6);
+scene.add(windowGlow);
+
+/* ════════════════════════════════════════
+   2단계: 소품 (각 소품은 자기만의 그룹 · 재질을 가져서 따로 빛날 수 있음)
+   ════════════════════════════════════════ */
+const WOOD = 0xa8774a;
+const colliders = [];                         // 캐릭터가 통과하지 못하는 가구 영역
+function prop(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  scene.add(g);
+  return g;
+}
+function addCollider(group, pad = 0) {
+  group.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(group);
+  colliders.push({ x1: b.min.x - pad, x2: b.max.x + pad, z1: b.min.z - pad, z2: b.max.z + pad });
+}
+
+// 러그
+box(3.2, 0.02, 2.4, mat(0xe7d3c0, { roughness: 1 }), 0.4, 0.001, 0.8);
+
+// 침대 (뒤-왼쪽 구석, 머리는 뒤쪽 벽)
+const bed = prop(-4.0, -3.95);
+box(1.6, 0.35, 2.1, mat(WOOD), 0, 0, 0, bed);
+box(1.5, 0.2, 2.0, mat(0xfafafa), 0, 0.35, 0, bed);
+box(1.62, 0.08, 1.3, mat(0xe7a9a1), 0, 0.52, 0.38, bed);
+box(1.0, 0.14, 0.4, mat(0xf3efe6), 0, 0.55, -0.75, bed);
+box(1.6, 1.0, 0.1, mat(WOOD), 0, 0, -1.0, bed);
+addCollider(bed);
+
+// 책상 + 노트 (창문 오른쪽)
+const desk = prop(3.1, -4.6);
+box(1.4, 0.05, 0.7, mat(WOOD), 0, 0.7, 0, desk);
+for (const [lx, lz] of [[-0.64, -0.29], [0.64, -0.29], [-0.64, 0.29], [0.64, 0.29]]) box(0.06, 0.7, 0.06, mat(WOOD), lx, 0, lz, desk);
+box(0.42, 0.02, 0.3, mat(0xffffff), -0.25, 0.75, 0.05, desk);
+box(0.2, 0.025, 0.3, mat(0x6c9cff), -0.25, 0.75, 0.05, desk).position.x = -0.35;
+addCollider(desk);
+
+// 의자 (책상을 바라봄)
+const chair = prop(3.0, -3.8);
+box(0.46, 0.05, 0.46, mat(0x6b7a8f), 0, 0.45, 0, chair);
+for (const [lx, lz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) box(0.04, 0.45, 0.04, mat(0x3a3f47), lx, 0, lz, chair);
+box(0.46, 0.5, 0.05, mat(0x6b7a8f), 0, 0.5, 0.21, chair);
+addCollider(chair);
+
+// 스탠드 (책상 위, 켜고 끌 수 있음)
+const lamp = prop(3.6, -4.8);
+cyl(0.1, 0.12, 0.03, mat(0x3a3f47), 0, 0.75, 0, lamp);
+cyl(0.015, 0.015, 0.42, mat(0x3a3f47), 0, 0.78, 0, lamp);
+cyl(0.06, 0.16, 0.16, mat(0xf2c46d), 0, 1.15, 0.03, lamp);
+const bulbMat = mat(0xfff5d6, { emissive: 0xffd27a, emissiveIntensity: 1.5 });
+const bulb = ball(0.05, bulbMat, 0, 1.14, 0.03, lamp);
+bulb.userData.noGlow = true;
+const lampLight = new THREE.PointLight(0xffc977, 4, 4, 2);
+lampLight.position.set(3.6, 1.1, -4.6);
+scene.add(lampLight);
+let lampOn = true;
+
+// 책장 + 책 (왼쪽 벽)
+const shelf = prop(-4.75, 1.0);
+box(0.45, 1.8, 1.6, mat(WOOD), 0, 0, 0, shelf);
+const bookColors = [0xd9534f, 0x5b8def, 0xf0ad4e, 0x5cb85c, 0x8e6bbf, 0x2bb3a8];
+for (let r = 0; r < 3; r++) {
+  box(0.05, 0.04, 1.5, mat(0x8a5f38), 0.21, 0.1 + r * 0.56, 0, shelf);
+  for (let i = 0; i < 7; i++) {
+    const h = 0.32 + ((i * 7 + r * 3) % 4) * 0.04;
+    box(0.25, h, 0.15, mat(bookColors[(i + r * 2) % bookColors.length]), 0.12, 0.14 + r * 0.56, -0.6 + i * 0.19, shelf);
+  }
+}
+addCollider(shelf);
+
+// 화분 (책상 오른쪽 구석)
+const plant = prop(4.45, -4.45);
+cyl(0.22, 0.16, 0.4, mat(0xc2734a), 0, 0, 0, plant);
+for (const [lx, ly, lz, r] of [[0, 0.75, 0, 0.3], [0.15, 0.95, 0.05, 0.2], [-0.12, 0.9, -0.08, 0.22], [0.02, 1.1, -0.05, 0.16]])
+  ball(r, mat(0x5d9b5a), lx, ly, lz, plant);
+addCollider(plant);
+
+// 액자 (왼쪽 벽, 그림은 직접 그린 풍경)
+const pic = document.createElement('canvas');
+pic.width = 160; pic.height = 128;
+{ const g = pic.getContext('2d');
+  g.fillStyle = '#9fd3f5'; g.fillRect(0, 0, 160, 128);
+  g.fillStyle = '#ffd36b'; g.beginPath(); g.arc(122, 32, 14, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#6fbf73'; g.beginPath(); g.moveTo(0, 128); g.lineTo(0, 80); g.quadraticCurveTo(50, 40, 90, 85); g.quadraticCurveTo(130, 60, 160, 78); g.lineTo(160, 128); g.fill();
+  g.fillStyle = '#fff'; for (const [x, y] of [[40, 30], [70, 22]]) { g.beginPath(); g.ellipse(x, y, 16, 7, 0, 0, Math.PI * 2); g.fill(); } }
+const picTex = new THREE.CanvasTexture(pic);
+picTex.colorSpace = THREE.SRGBColorSpace;
+const frame = prop(-4.97, -1.3);
+box(0.05, 0.8, 1.0, mat(0x7a5232), 0, 1.25, 0, frame);
+const picture = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.66), new THREE.MeshStandardMaterial({ map: picTex, roughness: 0.9 }));
+picture.position.set(0.03, 1.65, 0);
+picture.rotation.y = Math.PI / 2;
+frame.add(picture);
+
+// 벽시계 (뒤쪽 벽)
+const clock = prop(-3.3, -4.97);
+const face = cyl(0.34, 0.34, 0.06, mat(0xffffff), 0, 0, 0, clock, 40);
+face.rotation.x = Math.PI / 2;
+face.position.set(0, 2.2, 0.03);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 10, 40), mat(0x3a3f47));
+rim.position.set(0, 2.2, 0.06);
+clock.add(rim);
+function hand(len, width, color) {
+  const pivot = new THREE.Group();
+  pivot.position.set(0, 2.2, 0.08);
+  const h = new THREE.Mesh(new THREE.BoxGeometry(width, len, 0.01), mat(color));
+  h.position.y = len / 2;
+  pivot.add(h);
+  clock.add(pivot);
+  return pivot;
+}
+const hourHand = hand(0.17, 0.035, 0x2b2f36);
+const minuteHand = hand(0.26, 0.022, 0x2b2f36);
+let clockSpin = 0;          // 살펴보면 잠깐 빠르게 돌아감
+
+// 커튼 (창문, 열고 닫을 수 있음)
+const curtain = prop(0, -4.85);
+box(WIN_W + 1.9, 0.05, 0.05, mat(0x8a5f38), 0, 2.45, 0, curtain);
+const curtainMat = mat(0xa8c8e8, { roughness: 1 });
+const curtainL = box(1.55, 1.75, 0.05, curtainMat, -0.775, 0.65, 0.03, curtain);
+const curtainR = box(1.55, 1.75, 0.05, curtainMat,  0.775, 0.65, 0.03, curtain);
+let curtainOpen = true, curtainT = 1;    // 1 = 열림
+
+// 플레이어 캐릭터 (도형 몸통 + 머리, 앞쪽에 눈)
+const player = new THREE.Group();
+const body = new THREE.Group();
+player.add(body);
+cyl(0.22, 0.26, 0.55, mat(0xff8a5b), 0, 0.15, 0, body);
+cyl(0.07, 0.07, 0.18, mat(0x3a3f47), -0.1, 0, 0, body);
+cyl(0.07, 0.07, 0.18, mat(0x3a3f47), 0.1, 0, 0, body);
+ball(0.22, mat(0xffdcb8), 0, 0.92, 0, body);
+ball(0.235, mat(0x4a3426), 0, 1.0, -0.06, body).scale.set(1, 0.75, 1);   // 머리카락
+ball(0.03, mat(0x1b1c1f), -0.08, 0.93, 0.2, body);
+ball(0.03, mat(0x1b1c1f), 0.08, 0.93, 0.2, body);
+player.position.set(0.5, 0, 1.2);
+scene.add(player);
+
+/* ════════════════════════════════════════
+   3단계: 움직임 (WASD / 방향키, 회전, 충돌, 카메라 따라가기)
+   ════════════════════════════════════════ */
+const keys = {};
+const SPEED = 3, R = 0.3;   // 이동 속도(m/s), 캐릭터 반지름
+// 쿼터뷰 화면 기준 방향: 위 = 안쪽(-x,-z), 오른쪽 = (+x,-z)
+const DIRS = {
+  KeyW: [-1, -1], ArrowUp: [-1, -1], KeyS: [1, 1], ArrowDown: [1, 1],
+  KeyA: [-1, 1], ArrowLeft: [-1, 1], KeyD: [1, -1], ArrowRight: [1, -1],
+};
+addEventListener('keydown', e => {
+  if (DIRS[e.code]) { keys[e.code] = true; e.preventDefault(); }
+  if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { e.preventDefault(); interact(); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function blocked(x, z) {
+  if (x < -HALF + R || x > HALF - R || z < -HALF + R || z > HALF - R) return true;   // 방 밖
+  return colliders.some(c => x > c.x1 - R && x < c.x2 + R && z > c.z1 - R && z < c.z2 + R);
+}
+let walkTime = 0;
+function updatePlayer(dt) {
+  let dx = 0, dz = 0;
+  for (const [code, [vx, vz]] of Object.entries(DIRS)) if (keys[code]) { dx += vx; dz += vz; }
+  const len = Math.hypot(dx, dz);
+  const moving = len > 0;
+  if (moving) {
+    dx = dx / len * SPEED * dt;
+    dz = dz / len * SPEED * dt;
+    // x, z를 따로 확인해서 가구에 부딪혀도 벽을 따라 미끄러지듯 이동
+    if (!blocked(player.position.x + dx, player.position.z)) player.position.x += dx;
+    if (!blocked(player.position.x, player.position.z + dz)) player.position.z += dz;
+    // 이동 방향으로 부드럽게 회전
+    const want = Math.atan2(dx, dz);
+    let diff = want - player.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    player.rotation.y += diff * Math.min(dt * 12, 1);
+    walkTime += dt;
+  }
+  // 걸을 때 살짝 통통 튀기
+  const bob = moving ? Math.abs(Math.sin(walkTime * 11)) * 0.07 : 0;
+  body.position.y += (bob - body.position.y) * Math.min(dt * 20, 1);
+}
+function updateCamera(dt) {
+  const goal = new THREE.Vector3(player.position.x * 0.6, 0.5, player.position.z * 0.6);
+  camTarget.lerp(goal, 1 - Math.exp(-dt * 4));
+  camera.position.copy(camTarget).add(CAM_OFFSET);
+  camera.lookAt(camTarget);
+}
+
+/* ════════════════════════════════════════
+   4단계: 상호작용 (가까이 가면 빛나고, E / 스페이스로 살펴보기)
+   ════════════════════════════════════════ */
+const ITEMS = [
+  { name: '침대', group: bed, text: '푹신한 침대. 이불에서 햇볕 냄새가 난다.' },
+  { name: '책상', group: desk, text: '숙제하던 노트가 펼쳐져 있다. 오늘은 여기까지!' },
+  { name: '스탠드', group: lamp, use: toggleLamp },
+  { name: '책장', group: shelf, text: '좋아하는 만화책이 꽂혀 있다.' },
+  { name: '화분', group: plant, text: '몬스테라 잎이 반짝반짝 윤이 난다. 물은 어제 줬다.' },
+  { name: '액자', group: frame, text: '가족 여행 때 본 언덕 풍경 그림이다.' },
+  { name: '시계', group: clock, use: spinClock },
+  { name: '창문', group: curtain, use: toggleCurtain },
+];
+for (const it of ITEMS) {
+  it.group.updateMatrixWorld(true);
+  it.box = new THREE.Box3().setFromObject(it.group);
+  it.seen = false;
+}
+
+function toggleLamp() {
+  lampOn = !lampOn;
+  lampLight.intensity = lampOn ? 4 : 0;
+  bulbMat.emissiveIntensity = lampOn ? 1.5 : 0;
+  return lampOn ? '딸깍! 스탠드를 켰다. 책상이 환해졌다.' : '딸깍! 스탠드를 껐다.';
+}
+function spinClock() {
+  clockSpin = 1.6;
+  return '시계 바늘이 빙글빙글~ 지금 시각은 ' + new Date().toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) + '.';
+}
+function toggleCurtain() {
+  curtainOpen = !curtainOpen;
+  return curtainOpen ? '커튼을 열었다. 밖에 따뜻한 햇살이 비친다.' : '커튼을 닫았다. 방이 조금 어두워졌다.';
+}
+
+// 가까운 소품 찾기 (소품 영역까지의 바닥 거리)
+const REACH = 0.9;
+function nearestItem() {
+  let best = null, bestD = REACH;
+  for (const it of ITEMS) {
+    const px = player.position.x, pz = player.position.z;
+    const cx = Math.max(it.box.min.x, Math.min(px, it.box.max.x));
+    const cz = Math.max(it.box.min.z, Math.min(pz, it.box.max.z));
+    const d = Math.hypot(px - cx, pz - cz);
+    if (d < bestD) { bestD = d; best = it; }
+  }
+  return best;
+}
+
+// 강조 표시: 소품 전체를 노랗게 깜빡이기
+function setGlow(group, amount) {
+  group.traverse(o => {
+    if (!o.isMesh || o.userData.noGlow) return;
+    if (!o.userData.base) o.userData.base = { color: o.material.emissive.clone(), i: o.material.emissiveIntensity };
+    if (amount > 0) { o.material.emissive.setHex(0xffc94d); o.material.emissiveIntensity = amount; }
+    else { o.material.emissive.copy(o.userData.base.color); o.material.emissiveIntensity = o.userData.base.i; }
+  });
+}
+
+const promptEl = document.getElementById('prompt');
+const dialogEl = document.getElementById('dialog');
+const counterEl = document.getElementById('counter');
+const doneEl = document.getElementById('done');
+let current = null, dialogTimer = 0, finished = false;
+
+function interact() {
+  if (doneEl.classList.contains('show')) { doneEl.classList.remove('show'); return; }
+  if (!current) return;
+  const msg = current.use ? current.use() : current.text;
+  dialogEl.querySelector('b').textContent = current.name;
+  dialogEl.querySelector('p').textContent = msg;
+  dialogEl.classList.add('show');
+  dialogTimer = 3.5;
+  if (!current.seen) {
+    current.seen = true;
+    const n = ITEMS.filter(i => i.seen).length;
+    counterEl.textContent = `구경 완료 ${n} / ${ITEMS.length}`;
+    if (n === ITEMS.length && !finished) {
+      finished = true;
+      counterEl.classList.add('all');
+      setTimeout(() => doneEl.classList.add('show'), 900);
+    }
+  }
+}
+document.getElementById('doneBtn').addEventListener('click', () => doneEl.classList.remove('show'));
+
+function updateInteraction(dt, t) {
+  const near = nearestItem();
+  if (near !== current) {
+    if (current) setGlow(current.group, 0);
+    current = near;
+  }
+  if (current) {
+    setGlow(current.group, 0.35 + Math.sin(t * 6) * 0.15);
+    // 말풍선 위치: 소품 위쪽을 화면 좌표로 변환
+    const top = new THREE.Vector3((current.box.min.x + current.box.max.x) / 2, current.box.max.y + 0.3, (current.box.min.z + current.box.max.z) / 2);
+    top.project(camera);
+    promptEl.style.left = (top.x + 1) / 2 * innerWidth + 'px';
+    promptEl.style.top = (1 - top.y) / 2 * innerHeight + 'px';
+    promptEl.querySelector('span').textContent = (current.seen ? '다시 보기 · ' : '살펴보기 · ') + current.name;
+    promptEl.style.display = 'block';
+  } else {
+    promptEl.style.display = 'none';
+  }
+  if (dialogTimer > 0 && (dialogTimer -= dt) <= 0) dialogEl.classList.remove('show');
+}
+
+// 시계 · 커튼 애니메이션
+function updateProps(dt) {
+  const now = new Date();
+  const min = now.getMinutes() + now.getSeconds() / 60;
+  const hr = (now.getHours() % 12) + min / 60;
+  if (clockSpin > 0) clockSpin = Math.max(0, clockSpin - dt);
+  const extra = clockSpin > 0 ? (1.6 - clockSpin) * Math.PI * 6 : 0;
+  minuteHand.rotation.z = -min / 60 * Math.PI * 2 - extra * 4;
+  hourHand.rotation.z = -hr / 12 * Math.PI * 2 - extra;
+
+  curtainT += ((curtainOpen ? 1 : 0) - curtainT) * Math.min(dt * 5, 1);
+  const w = 1 - curtainT * 0.55;                       // 열리면 폭이 좁아짐
+  curtainL.scale.x = curtainR.scale.x = w;
+  curtainL.position.x = -0.775 - curtainT * 1.25;
+  curtainR.position.x =  0.775 + curtainT * 1.25;
+  windowGlow.intensity = 1 + curtainT * 5;
+  glassMat.emissiveIntensity = 0.15 + curtainT * 0.45;
+}
+
+/* ───────── 화면 크기 맞추기 & 게임 루프 ───────── */
+function resize() {
+  const aspect = innerWidth / innerHeight;
+  camera.left = -VIEW * aspect / 2;
+  camera.right = VIEW * aspect / 2;
+  camera.top = VIEW / 2;
+  camera.bottom = -VIEW / 2;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', resize);
+resize();
+
+const clockT = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clockT.getDelta(), 0.05);
+  const t = clockT.elapsedTime;
+  updatePlayer(dt);
+  updateCamera(dt);
+  updateProps(dt);
+  updateInteraction(dt, t);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
