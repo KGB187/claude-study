@@ -38,7 +38,9 @@ Claude Code와 함께 만든 브라우저 게임과 three.js 3D 월드 모음입
 
 ```
 claude-study/
-├── index.html, style.css, script.js   # 포트폴리오 메인 페이지 (작품 카드 + 방명록)
+├── index.html                         # 포트폴리오 메인 페이지 (design/code.html 시안 기반)
+├── assets/design/                     # 메인 페이지 그림 (시안 이미지·아바타)
+├── .github/workflows/pages.yml        # GitHub Pages 배포 (예전 화면이 남지 않게 버전 표시)
 ├── my-arcade/                         # 2D 게임
 ├── 3d_실습/                           # 로드스터 3D (PLAN.md에 기획 메모)
 ├── 3d_실습2/                          # 실내 3D 공간 + 크리스마스 카드 (PLAN.md에 기획 메모)
